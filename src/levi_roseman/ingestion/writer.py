@@ -10,8 +10,7 @@ def write_games() -> None:
 
     OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
 
-    with GameFetcher() as fetcher:
-        with OUTPUT_PATH.open("w", encoding="utf-8") as file:
-            for game in fetcher.fetch_games():
-                file.write(game)
-                file.write("\n\n")
+    with GameFetcher() as fetcher, OUTPUT_PATH.open("w", encoding="utf-8") as file:
+        for game in fetcher.fetch_games():
+            file.write(game)
+            file.write("\n\n")
