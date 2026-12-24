@@ -10,10 +10,14 @@ class GameFetcher:
 
     BASE_URL = "https://api.chess.com/pub/player/gothamchess"
 
-    def __init__(self) -> None:
+    def __init__(self, client: Client | None = None) -> None:
         """Initialize an HTTP client for API requests."""
 
-        self.client = Client(headers={"User-Agent": "xv0ff/6.7"}, timeout=10.0)
+        self.client = client or Client(
+            headers={"User-Agent": "xv0ff/6.7"},
+            follow_redirects=True,
+            timeout=10.0
+        )
 
     def fetch_games(self) -> Iterator[str]:
         """Yield Levi's games as PGN strings, starting from their join date."""

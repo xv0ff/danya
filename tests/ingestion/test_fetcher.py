@@ -1,0 +1,181 @@
+import httpx
+from unittest import TestCase
+from unittest.mock import patch
+from datetime import UTC, datetime
+
+from levi_roseman.ingestion.fetcher import GameFetcher
+
+
+PROFILE_URL = "/pub/player/gothamchess"
+GAMES_URL = PROFILE_URL + "/games"
+
+MOCK_DATA_200 = {"games": [{"pgn": "a\nb\nc"}, {"pgn": "b\nc\nd"}, {"pgn": "c\nd\nf"}]} 
+
+
+class TestGameFetcher(TestCase):
+    def _run_fetch(self, handler, current_date=datetime(2026, 12, 1, tzinfo=UTC)):
+        """Run fetch_games with a mocked HTTP transport and fixed date."""
+
+        transport = httpx.MockTransport(handler)
+
+        with (
+            patch("levi_roseman.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
+            httpx.Client(transport=transport) as client,
+            GameFetcher(client=client) as fetcher,
+        ):
+            mock_datetime.now.return_value = current_date
+            return list(fetcher.fetch_games())
+
+    def _handler(self, joined_date, game_data=MOCK_DATA_200):
+        """Create a handler returning mocked profile and monthly responses."""
+
+        timestamp = joined_date.timestamp()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == PROFILE_URL:
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json=game_data)
+
+        return handler
+
+    def test_init(self) -> None:
+        """Test default HTTP client configuration."""
+
+        with GameFetcher() as fetcher:
+            self.assertEqual(fetcher.client.headers["User-Agent"], "xv0ff/6.7")
+            self.assertTrue(fetcher.client.follow_redirects)
+            self.assertEqual(fetcher.client.timeout.read, 10.0)
+
+    def test_fetch_games_200(self) -> None:
+        """Test fetching games across multiple months."""
+
+        handler = self._handler(datetime(2025, 1, 1, tzinfo=UTC))
+        games = self._run_fetch(handler)
+
+        self.assertEqual(list(games), ["a\nb\nc", "b\nc\nd", "c\nd\nf"] * 24)
+
+    def test_fetch_games_empty(self) -> None:
+        """Test fetching when the player has no games."""
+
+        handler = self._handler(datetime(2026, 11, 1, tzinfo=UTC), {"games": []})
+        games = self._run_fetch(handler)
+
+        self.assertEqual(list(games), [])
+
+    def test_fetch_games_single_month(self) -> None:
+        """Test fetching games when the player joined this month."""
+
+        handler = self._handler(datetime(2026, 12, 15, tzinfo=UTC))
+        games = self._run_fetch(handler)
+
+        self.assertEqual(list(games), ["a\nb\nc", "b\nc\nd", "c\nd\nf"])
+
+    def test_fetch_games_year_transition(self) -> None:
+        """Test fetching across a December-to-January transition."""
+
+        requests = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request.url.path)
+
+            if request.url.path == PROFILE_URL:
+                timestamp = datetime(2025, 12, 1, tzinfo=UTC).timestamp()
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json=MOCK_DATA_200)
+
+        games = self._run_fetch(handler, datetime(2026, 2, 1, tzinfo=UTC))
+
+        self.assertEqual(len(list(games)), 9)
+        self.assertEqual(requests[1:], [f"{GAMES_URL}/2025/12", f"{GAMES_URL}/2026/01", f"{GAMES_URL}/2026/02"])
+
+    def test_fetch_games_profile_404(self) -> None:
+        """Test behavior when the player profile does not exist."""
+
+        def handler(_: httpx.Request) -> httpx.Response:
+            return httpx.Response(404)
+
+        with self.assertRaises(httpx.HTTPStatusError):
+            self._run_fetch(handler)
+
+    def test_fetch_games_monthly_500(self) -> None:
+        """Test behavior when a monthly game request fails."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == PROFILE_URL:
+                timestamp = datetime(2026, 11, 1, tzinfo=UTC).timestamp()
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(500)
+
+        with self.assertRaises(httpx.HTTPStatusError):
+            self._run_fetch(handler)
+
+    def test_fetch_games_timeout(self) -> None:
+        """Test behavior when an HTTP request times out."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("Request timed out", request=request)
+
+        with self.assertRaises(httpx.ReadTimeout):
+            self._run_fetch(handler)
+
+    def test_fetch_games_missing_joined(self) -> None:
+        """Test behavior when the profile response lacks joined."""
+
+        def handler(_: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={})
+
+        with self.assertRaises(KeyError):
+            self._run_fetch(handler)
+
+    def test_fetch_games_missing_games(self) -> None:
+        """Test behavior when the monthly response lacks games."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == PROFILE_URL:
+                timestamp = datetime(2026, 11, 1, tzinfo=UTC).timestamp()
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json={})
+
+        with self.assertRaises(KeyError):
+            self._run_fetch(handler)
+
+    def test_fetch_games_request_count(self) -> None:
+        """Test that one profile and 24 monthly requests are made."""
+
+        requests = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request.url.path)
+
+            if request.url.path == PROFILE_URL:
+                timestamp = datetime(2025, 1, 1, tzinfo=UTC).timestamp()
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json=MOCK_DATA_200)
+
+        self._run_fetch(handler)
+
+        self.assertEqual(len(requests), 25)
+        self.assertEqual(requests[0], PROFILE_URL)
+
+    def test_fetch_games_request_paths(self) -> None:
+        """Test that monthly requests use the correct year and month."""
+
+        requests = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request.url.path)
+
+            if request.url.path == PROFILE_URL:
+                timestamp = datetime(2026, 10, 1, tzinfo=UTC).timestamp()
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json=MOCK_DATA_200)
+
+        self._run_fetch(handler)
+
+        self.assertEqual(requests[1:], [f"{GAMES_URL}/2026/10", f"{GAMES_URL}/2026/11", f"{GAMES_URL}/2026/12"])
