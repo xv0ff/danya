@@ -1,3 +1,4 @@
+import json
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,8 @@ import chess.pgn
 import torch
 
 from levi_roseman.training import builder
-from levi_roseman.training.builder import DatasetBuilder
+from levi_roseman.training.builder import LDatasetBuilder
+from levi_roseman.training.move_encoder import MoveEncoder
 
 PGN_DATA = """\
 [Event "Game 1"]
@@ -27,29 +29,12 @@ PGN_DATA = """\
 
 
 class TestDatasetBuilder(TestCase):
-    def test_parse_move(self) -> None:
-        """Test encoding ordinary UCI moves."""
-
-        self.assertEqual(DatasetBuilder._parse_move("e2e4"), ((28 << 6) + 12) * 5)
-        self.assertEqual(DatasetBuilder._parse_move("a1h8"), ((63 << 6) + 0) * 5)
-        self.assertEqual(DatasetBuilder._parse_move("h7h8"), ((63 << 6) + 55) * 5)
-
-    def test_parse_move_promotions(self) -> None:
-        """Test encoding UCI moves with promotions."""
-
-        base = ((56 << 6) + 48) * 5
-
-        self.assertEqual(DatasetBuilder._parse_move("a7a8n"), base + 1)
-        self.assertEqual(DatasetBuilder._parse_move("a7a8b"), base + 2)
-        self.assertEqual(DatasetBuilder._parse_move("a7a8r"), base + 3)
-        self.assertEqual(DatasetBuilder._parse_move("a7a8q"), base + 4)
-
     def test_parse_game(self) -> None:
         """Test converting a game's mainline moves into training examples."""
 
         pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. e4 e5 2. d4 d5 *'
         game = chess.pgn.read_game(StringIO(pgn))
-        examples = DatasetBuilder._parse_game(game)
+        examples = LDatasetBuilder._parse_game(game)
 
         self.assertEqual(len(examples), 2)
 
@@ -61,8 +46,16 @@ class TestDatasetBuilder(TestCase):
         self.assertEqual(first_tensor.dtype, torch.float32)
         self.assertEqual(second_tensor.dtype, torch.float32)
 
-        self.assertEqual(first_move, DatasetBuilder._parse_move("e2e4"))
-        self.assertEqual(second_move, DatasetBuilder._parse_move("d2d4"))
+        first_board = chess.Board()
+        first_expected = MoveEncoder.encode(chess.Move.from_uci("e2e4"), first_board)
+
+        second_board = chess.Board()
+        second_board.push_uci("e2e4")
+        second_board.push_uci("e7e5")
+        second_expected = MoveEncoder.encode(chess.Move.from_uci("d2d4"), second_board)
+
+        self.assertEqual(first_move, first_expected)
+        self.assertEqual(second_move, second_expected)
         self.assertEqual(first_clock, 0.0)
         self.assertEqual(second_clock, 0.0)
 
@@ -90,7 +83,7 @@ class TestDatasetBuilder(TestCase):
 
         pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. e4 *'
         game = chess.pgn.read_game(StringIO(pgn))
-        examples = DatasetBuilder._parse_game(game)
+        examples = LDatasetBuilder._parse_game(game)
 
         self.assertEqual(examples[0][2], 0.0)
         self.assertEqual(examples[1][2], 0.02)
@@ -101,10 +94,15 @@ class TestDatasetBuilder(TestCase):
 
         pgn = '[White "opponent"]\n[Black "gothamchess"]\n\n1. e4 e5 2. d4 *'
         game = chess.pgn.read_game(StringIO(pgn))
-        examples = DatasetBuilder._parse_game(game)
+        examples = LDatasetBuilder._parse_game(game)
 
         self.assertEqual(len(examples), 1)
-        self.assertEqual(examples[0][1], DatasetBuilder._parse_move("e7e5"))
+
+        board = chess.Board()
+        board.push_uci("e2e4")
+        expected = MoveEncoder.encode(chess.Move.from_uci("e7e5"), board)
+
+        self.assertEqual(examples[0][1], expected)
 
     def test_parse_game_empty(self) -> None:
         """Test parsing a game without moves."""
@@ -112,7 +110,7 @@ class TestDatasetBuilder(TestCase):
         pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n*'
         game = chess.pgn.read_game(StringIO(pgn))
 
-        self.assertEqual(DatasetBuilder._parse_game(game), [])
+        self.assertEqual(LDatasetBuilder._parse_game(game), [])
 
     def test_write_games_chunks(self) -> None:
         """Test writing parsed games into separate chunks."""
@@ -130,7 +128,7 @@ class TestDatasetBuilder(TestCase):
                 patch.object(builder, "TENSOR_PATH", tensor_path),
                 patch.object(builder, "MAX_CHUNK_SIZE", 2),
             ):
-                DatasetBuilder._write_games(games, "training")
+                LDatasetBuilder("training").write_games(games)
 
             chunk_paths = sorted(tensor_path.glob("*.pt"))
 
@@ -144,17 +142,31 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(len(first_chunk), 2)
             self.assertEqual(len(second_chunk), 1)
 
+            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+
+            self.assertEqual(metadata["training"]["total_examples"], 3)
+            self.assertEqual(len(metadata["training"]["chunks"]), 2)
+            self.assertEqual(metadata["training"]["chunks"][0]["examples"], 2)
+            self.assertEqual(metadata["training"]["chunks"][1]["examples"], 1)
+
     def test_write_games_empty(self) -> None:
-        """Test writing no chunks when the game list is empty."""
+        """Test writing metadata without creating chunks when no games are provided."""
 
         with TemporaryDirectory() as temp_dir:
             tensor_path = Path(temp_dir)
 
             with patch.object(builder, "TENSOR_PATH", tensor_path):
-                DatasetBuilder._write_games([], "training")
+                LDatasetBuilder("training").write_games([])
 
             self.assertTrue(tensor_path.is_dir())
             self.assertEqual(list(tensor_path.glob("*.pt")), [])
+
+            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+
+            self.assertEqual(metadata["training"]["total_examples"], 0)
+            self.assertEqual(metadata["training"]["chunks"], [])
 
     def test_build_splits_games(self) -> None:
         """Test splitting PGN games into training and validation datasets."""
@@ -168,7 +180,7 @@ class TestDatasetBuilder(TestCase):
                 patch.object(builder, "PGN_PATH", pgn_path),
                 patch.object(builder, "TENSOR_PATH", tensor_path),
             ):
-                DatasetBuilder.build(validation_ratio=0.5)
+                LDatasetBuilder.build(validation_ratio=0.5)
 
             training_files = sorted(tensor_path.glob("training-*.pt"))
             validation_files = sorted(tensor_path.glob("validation-*.pt"))
@@ -180,6 +192,12 @@ class TestDatasetBuilder(TestCase):
             validation = torch.load(validation_files[0], weights_only=False)
 
             self.assertEqual(len(training) + len(validation), 3)
+
+            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+
+            self.assertEqual(metadata["training"]["total_examples"], len(training))
+            self.assertEqual(metadata["validation"]["total_examples"], len(validation))
 
     def test_build_reproducible_split(self) -> None:
         """Test that the same seed produces the same game split."""
@@ -193,7 +211,7 @@ class TestDatasetBuilder(TestCase):
                 patch.object(builder, "PGN_PATH", pgn_path),
                 patch.object(builder, "TENSOR_PATH", tensor_path),
             ):
-                DatasetBuilder.build(validation_ratio=0.5, seed=42)
+                LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
                 first_training = torch.load(min(tensor_path.glob("training-*.pt")), weights_only=False)
                 first_validation = torch.load(min(tensor_path.glob("validation-*.pt")), weights_only=False)
@@ -201,7 +219,7 @@ class TestDatasetBuilder(TestCase):
                 for path in tensor_path.glob("*.pt"):
                     path.unlink()
 
-                DatasetBuilder.build(validation_ratio=0.5, seed=42)
+                LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
                 second_training = torch.load(min(tensor_path.glob("training-*.pt")), weights_only=False)
                 second_validation = torch.load(min(tensor_path.glob("validation-*.pt")), weights_only=False)
@@ -221,7 +239,13 @@ class TestDatasetBuilder(TestCase):
                 patch.object(builder, "PGN_PATH", pgn_path),
                 patch.object(builder, "TENSOR_PATH", tensor_path),
             ):
-                DatasetBuilder.build()
+                LDatasetBuilder.build()
 
             self.assertTrue(tensor_path.is_dir())
             self.assertEqual(list(tensor_path.glob("*.pt")), [])
+
+            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+
+            self.assertEqual(metadata["training"]["total_examples"], 0)
+            self.assertEqual(metadata["validation"]["total_examples"], 0)

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterable
 from pathlib import Path
 from random import Random
@@ -11,7 +12,7 @@ from levi_roseman.training.move_encoder import MoveEncoder
 # Maximum number of training examples to store in a single chunk.
 MAX_CHUNK_SIZE = 100_000
 
-# Directory where serialized position tensors and move labels will be stored.
+# Directory where serialized position tensors and move labels are stored.
 TENSOR_PATH = Path("data/tensors")
 
 # Maps each piece symbol to its corresponding tensor layer.
@@ -31,26 +32,27 @@ PIECE_LAYER_MAP = {
     "k": 11
 }
 
-# Maps promotion pieces to integer values.
-# Zero is reserved for moves without promotion.
-PIECE_PROMOTION_MAP = {
-    "n": 1,
-    "b": 2,
-    "r": 3,
-    "q": 4
-}
-
-# A training example consists of a board position and its corresponding move label.
+# A training example consists of a board position, its encoded move label,
+# and its normalized halfmove clock.
 type LTrainingExample = tuple[torch.Tensor, int, float]
 
 # A training dataset is a collection of training examples.
 type LTrainingDataset = list[LTrainingExample]
 
+
 class LDatasetBuilder:
     """Build training and validation datasets from PGN chess games."""
 
+    def __init__(self, dataset_name: str) -> None:
+        """Initialize a builder for a particular dataset split."""
+
+        self._dataset_name = dataset_name
+        self._batch = 0
+        self._chunks: LTrainingDataset = []
+        self._metadata = {"total_examples": 0, "chunks": []}
+
     @classmethod
-    def build(cls, validation_ratio=0.20, seed=67) -> None:
+    def build(cls, validation_ratio: float = 0.20, seed: int = 67) -> None:
         """
         Build training and validation datasets from PGN games.
 
@@ -73,42 +75,67 @@ class LDatasetBuilder:
         training_games = games[:split_index]
         validation_games = games[split_index:]
 
-        cls._write_games(training_games, "training")
-        cls._write_games(validation_games, "validation")
+        cls("training").write_games(training_games)
+        cls("validation").write_games(validation_games)
 
-    @classmethod
-    def _write_games(cls, games: Iterable[chess.pgn.Game], dataset_name: str) -> None:
+    def write_games(self, games: Iterable[chess.pgn.Game]) -> None:
         """
         Convert PGN games into training examples and save them in chunks.
 
         Args:
             games: PGN games to parse.
-            dataset_name: Prefix used for the output filenames.
         """
-
-        batch = 0
-        chunks: LTrainingDataset = []
 
         TENSOR_PATH.mkdir(parents=True, exist_ok=True)
 
         for game in games:
-            chunk = cls._parse_game(game)
+            examples = self._parse_game(game)
+            offset = 0
 
-            if chunk and len(chunks) + len(chunk) > MAX_CHUNK_SIZE:
-                cls._write_chunk(chunks, dataset_name, batch)
-                chunks.clear()
-                batch += 1
+            while offset < len(examples):
+                available = MAX_CHUNK_SIZE - len(self._chunks)
+                chunk = examples[offset:offset + available]
 
-            chunks.extend(chunk)
+                self._chunks.extend(chunk)
+                offset += len(chunk)
 
-        if chunks:
-            cls._write_chunk(chunks, dataset_name, batch)
+                if len(self._chunks) == MAX_CHUNK_SIZE:
+                    self._flush_chunk()
 
-    @staticmethod
-    def _write_chunk(chunk: LTrainingDataset, dataset_name: str, batch: int) -> None:
-        """Serialize a dataset chunk to a PyTorch file."""
+        if self._chunks:
+            self._flush_chunk()
 
-        torch.save(chunk, TENSOR_PATH / f"{dataset_name}-{batch:016d}.pt")
+        self._write_metadata()
+
+    def _flush_chunk(self) -> None:
+        """Serialize the current chunk and update its metadata."""
+
+        filename = f"{self._dataset_name}-{self._batch:016d}.pt"
+        torch.save(self._chunks, TENSOR_PATH / filename)
+
+        example_count = len(self._chunks)
+
+        self._metadata["total_examples"] += example_count
+        self._metadata["chunks"].append({"file": filename, "examples": example_count})
+
+        self._chunks.clear()
+        self._batch += 1
+
+    def _write_metadata(self) -> None:
+        """Update the metadata file with information about this dataset split."""
+
+        metadata_path = TENSOR_PATH / "metadata.json"
+
+        if metadata_path.exists():
+            with metadata_path.open("r", encoding="utf-8") as file:
+                metadata = json.load(file)
+        else:
+            metadata = {}
+
+        metadata[self._dataset_name] = self._metadata
+
+        with metadata_path.open("w", encoding="utf-8") as file:
+            json.dump(metadata, file, indent=4)
 
     @staticmethod
     def _parse_game(game: chess.pgn.Game) -> LTrainingDataset:
@@ -151,7 +178,7 @@ class LDatasetBuilder:
                 continue
 
             tensor = torch.zeros((18, 8, 8), dtype=torch.float32)
-            move_id = MoveEncoder.encode(move.uci(), board)
+            move_id = MoveEncoder.encode(move, board)
             halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
