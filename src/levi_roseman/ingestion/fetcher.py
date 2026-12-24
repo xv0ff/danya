@@ -5,7 +5,7 @@ from typing import Self
 from httpx import Client
 
 
-class GameFetcher:
+class LGameFetcher:
     """Fetch Levi's chess games from the Chess.com Public API."""
 
     BASE_URL = "https://api.chess.com/pub/player/gothamchess"

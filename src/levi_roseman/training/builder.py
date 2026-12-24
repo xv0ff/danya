@@ -41,12 +41,12 @@ PIECE_PROMOTION_MAP = {
 }
 
 # A training example consists of a board position and its corresponding move label.
-type TrainingExample = tuple[torch.Tensor, int, float]
+type LTrainingExample = tuple[torch.Tensor, int, float]
 
 # A training dataset is a collection of training examples.
-type TrainingDataset = list[TrainingExample]
+type LTrainingDataset = list[LTrainingExample]
 
-class DatasetBuilder:
+class LDatasetBuilder:
     """Build training and validation datasets from PGN chess games."""
 
     @classmethod
@@ -87,7 +87,7 @@ class DatasetBuilder:
         """
 
         batch = 0
-        chunks: TrainingDataset = []
+        chunks: LTrainingDataset = []
 
         TENSOR_PATH.mkdir(parents=True, exist_ok=True)
 
@@ -105,13 +105,13 @@ class DatasetBuilder:
             cls._write_chunk(chunks, dataset_name, batch)
 
     @staticmethod
-    def _write_chunk(chunk: TrainingDataset, dataset_name: str, batch: int) -> None:
+    def _write_chunk(chunk: LTrainingDataset, dataset_name: str, batch: int) -> None:
         """Serialize a dataset chunk to a PyTorch file."""
 
         torch.save(chunk, TENSOR_PATH / f"{dataset_name}-{batch:016d}.pt")
 
     @staticmethod
-    def _parse_game(game: chess.pgn.Game) -> TrainingDataset:
+    def _parse_game(game: chess.pgn.Game) -> LTrainingDataset:
         """
         Convert a game's mainline moves into board tensors and encoded move labels.
 
@@ -138,7 +138,7 @@ class DatasetBuilder:
         """
 
         board = game.board()
-        examples: TrainingDataset = []
+        examples: LTrainingDataset = []
 
         if game.headers["White"].lower() == "gothamchess":
             player_color = chess.WHITE

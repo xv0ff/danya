@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import httpx
 
-from levi_roseman.ingestion.fetcher import GameFetcher
+from levi_roseman.ingestion.fetcher import LGameFetcher
 
 PROFILE_URL = "/pub/player/gothamchess"
 GAMES_URL = PROFILE_URL + "/games"
@@ -16,7 +16,7 @@ class TestGameFetcher(TestCase):
     def test_init(self) -> None:
         """Test default HTTP client configuration."""
 
-        with GameFetcher() as fetcher:
+        with LGameFetcher() as fetcher:
             self.assertEqual(fetcher.client.headers["User-Agent"], "xv0ff/6.7")
             self.assertTrue(fetcher.client.follow_redirects)
             self.assertEqual(fetcher.client.timeout.read, 10.0)
@@ -162,7 +162,7 @@ class TestGameFetcher(TestCase):
         with (
             patch("levi_roseman.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
             httpx.Client(transport=transport) as client,
-            GameFetcher(client=client) as fetcher,
+            LGameFetcher(client=client) as fetcher,
         ):
             mock_datetime.now.return_value = current_date
             return list(fetcher.fetch_games())

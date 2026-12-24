@@ -7,7 +7,7 @@ from levi_roseman.ingestion.writer import PGN_PATH, write_games
 
 
 class TestWriteGames(TestCase):
-    @patch("levi_roseman.ingestion.writer.GameFetcher")
+    @patch("levi_roseman.ingestion.writer.LGameFetcher")
     def test_write_games(self, mock_fetcher) -> None:
         """Test fetching games and writing them to a PGN file."""
 
@@ -29,7 +29,7 @@ class TestWriteGames(TestCase):
         mock_fetcher_instance = mock_fetcher.return_value.__enter__.return_value
         mock_fetcher_instance.fetch_games.assert_called_once_with()
 
-    @patch("levi_roseman.ingestion.writer.GameFetcher")
+    @patch("levi_roseman.ingestion.writer.LGameFetcher")
     def test_write_games_empty(self, mock_fetcher) -> None:
         """Test writing an empty PGN file when no games are returned."""
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from levi_roseman.ingestion.fetcher import GameFetcher
+from levi_roseman.ingestion.fetcher import LGameFetcher
 
 PGN_PATH = Path("data/raw/levi-roseman.pgn")
 
@@ -18,7 +18,7 @@ def write_games() -> None:
 
     PGN_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with GameFetcher() as fetcher, PGN_PATH.open("w", encoding="utf-8") as file:
+    with LGameFetcher() as fetcher, PGN_PATH.open("w", encoding="utf-8") as file:
         for game in fetcher.fetch_games():
             file.write(game)
             file.write("\n\n")
