@@ -6,6 +6,7 @@ import chess.pgn
 import torch
 
 from levi_roseman.ingestion.writer import PGN_PATH
+from levi_roseman.training.move_encoder import MoveEncoder
 
 # Maximum number of training examples to store in a single chunk.
 MAX_CHUNK_SIZE = 100_000
@@ -48,8 +49,8 @@ type TrainingDataset = list[TrainingExample]
 class DatasetBuilder:
     """Parse PGN games into position tensors and encoded move labels."""
 
-    @staticmethod
-    def build(validation_ratio=0.20, seed=67) -> None:
+    @classmethod
+    def build(cls, validation_ratio=0.20, seed=67) -> None:
         """Build training and validation datasets from PGN games."""
 
         games = []
@@ -64,11 +65,11 @@ class DatasetBuilder:
         training_games = games[:split_index]
         validation_games = games[split_index:]
 
-        DatasetBuilder._write_games(training_games, "training")
-        DatasetBuilder._write_games(validation_games, "validation")
+        cls._write_games(training_games, "training")
+        cls._write_games(validation_games, "validation")
 
-    @staticmethod
-    def _write_games(games: Iterable[chess.pgn.Game], dataset_name: str) -> None:
+    @classmethod
+    def _write_games(cls, games: Iterable[chess.pgn.Game], dataset_name: str) -> None:
         """
         Parse PGN games into training examples and write them to disk in chunks.
 
@@ -82,17 +83,17 @@ class DatasetBuilder:
         TENSOR_PATH.mkdir(parents=True, exist_ok=True)
 
         for game in games:
-            chunk = DatasetBuilder._parse_game(game)
+            chunk = cls._parse_game(game)
 
             if chunk and len(chunks) + len(chunk) > MAX_CHUNK_SIZE:
-                DatasetBuilder._write_chunk(chunks, dataset_name, batch)
+                cls._write_chunk(chunks, dataset_name, batch)
                 chunks.clear()
                 batch += 1
 
             chunks.extend(chunk)
 
         if chunks:
-            DatasetBuilder._write_chunk(chunks, dataset_name, batch)
+            cls._write_chunk(chunks, dataset_name, batch)
 
     @staticmethod
     def _write_chunk(chunk: TrainingDataset, dataset_name: str, batch: int) -> None:
@@ -136,7 +137,7 @@ class DatasetBuilder:
                 continue
 
             tensor = torch.zeros((18, 8, 8), dtype=torch.float32)
-            move_id = DatasetBuilder._parse_move(move.uci())
+            move_id = MoveEncoder.encode(move.uci(), board)
             halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
@@ -160,14 +161,3 @@ class DatasetBuilder:
             board.push(move)
 
         return examples
-
-    @staticmethod
-    def _parse_move(move: str) -> int:
-        """Encode a UCI move into a unique integer."""
-
-        x1, y1 = move[0], move[1]
-        xy1 = ((int(y1) - 1) << 3) + (ord(x1) - ord("a"))
-        x2, y2 = move[2], move[3]
-        xy2 = ((int(y2) - 1) << 3) + (ord(x2) - ord("a"))
-
-        return ((xy2 << 6) + xy1) * 5 + (PIECE_PROMOTION_MAP[move[4]] if len(move) == 5 else 0)
