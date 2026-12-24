@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 from pathlib import Path
+from random import Random
 
 import chess.pgn
 import torch
@@ -43,11 +45,30 @@ type TrainingExample = tuple[torch.Tensor, int, float]
 # A training dataset is a collection of training examples.
 type TrainingDataset = list[TrainingExample]
 
-class PGNParser:
+class DatasetBuilder:
     """Parse PGN games into position tensors and encoded move labels."""
 
     @staticmethod
-    def write_games() -> None:
+    def build(validation_ratio=0.20, seed=67) -> None:
+        """Build training and validation datasets from PGN games."""
+
+        games = []
+
+        with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
+            while game := chess.pgn.read_game(pgn_file):
+                games.append(game)
+
+        Random(seed).shuffle(games)
+
+        split_index = int(len(games) * (1 - validation_ratio))
+        training_games = games[:split_index]
+        validation_games = games[split_index:]
+
+        DatasetBuilder._write_games(training_games, "training")
+        DatasetBuilder._write_games(validation_games, "validation")
+
+    @staticmethod
+    def _write_games(games: Iterable[chess.pgn.Game], dataset_name: str) -> None:
         """
         Parse PGN games into training examples and write them to disk in chunks.
 
@@ -60,25 +81,24 @@ class PGNParser:
 
         TENSOR_PATH.mkdir(parents=True, exist_ok=True)
 
-        with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
-            while game := chess.pgn.read_game(pgn_file):
-                chunk = PGNParser._parse_game(game)
+        for game in games:
+            chunk = DatasetBuilder._parse_game(game)
 
-                if chunk and len(chunks) + len(chunk) > MAX_CHUNK_SIZE:
-                    PGNParser._write_chunk(chunks, batch)
-                    chunks.clear()
-                    batch += 1
+            if chunk and len(chunks) + len(chunk) > MAX_CHUNK_SIZE:
+                DatasetBuilder._write_chunk(chunks, dataset_name, batch)
+                chunks.clear()
+                batch += 1
 
-                chunks.extend(chunk)
+            chunks.extend(chunk)
 
-            if chunks:
-                PGNParser._write_chunk(chunks, batch)
+        if chunks:
+            DatasetBuilder._write_chunk(chunks, dataset_name, batch)
 
     @staticmethod
-    def _write_chunk(chunk: TrainingDataset, batch: int) -> None:
+    def _write_chunk(chunk: TrainingDataset, dataset_name: str, batch: int) -> None:
         """Serialize a training dataset chunk to disk."""
 
-        torch.save(chunk, TENSOR_PATH / f"{batch:016d}.pt")
+        torch.save(chunk, TENSOR_PATH / f"{dataset_name}-{batch:016d}.pt")
 
     @staticmethod
     def _parse_game(game: chess.pgn.Game) -> TrainingDataset:
@@ -116,7 +136,7 @@ class PGNParser:
                 continue
 
             tensor = torch.zeros((18, 8, 8), dtype=torch.float32)
-            move_id = PGNParser._parse_move(move.uci())
+            move_id = DatasetBuilder._parse_move(move.uci())
             halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
