@@ -43,7 +43,7 @@ class LGameFetcher:
         end_year, end_month = now.year, now.month
 
         while (start_year, start_month) <= (end_year, end_month):
-            res = self.client.get(f"{self.BASE_URL}/games/{start_year}/{start_month:02d}")
+            res = self._client.get(f"{self.BASE_URL}/games/{start_year}/{start_month:02d}")
             res.raise_for_status()
 
             for game in res.json()["games"]:
@@ -67,7 +67,7 @@ class LGameFetcher:
             httpx.RequestError: If the HTTP request fails.
         """
 
-        res = self.client.get(self.BASE_URL)
+        res = self._client.get(self.BASE_URL)
         res.raise_for_status()
         join_date = datetime.fromtimestamp(res.json()["joined"], tz=UTC)
         return (join_date.year, join_date.month)
@@ -80,4 +80,4 @@ class LGameFetcher:
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         """Close the HTTP client when exiting a context manager."""
 
-        self.client.close()
+        self._client.close()
