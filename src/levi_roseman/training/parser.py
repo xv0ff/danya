@@ -1,7 +1,7 @@
 from pathlib import Path
 
+import chess.pgn
 import torch
-from chess import pgn
 
 from levi_roseman.ingestion.writer import PGN_PATH
 
@@ -61,7 +61,7 @@ class PGNParser:
         TENSOR_PATH.mkdir(parents=True, exist_ok=True)
 
         with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
-            while game := pgn.read_game(pgn_file):
+            while game := chess.pgn.read_game(pgn_file):
                 chunks.extend(PGNParser._parse_game(game))
 
                 if len(chunks) >= MAX_CHUNK_SIZE:
@@ -79,7 +79,7 @@ class PGNParser:
         torch.save(chunk, TENSOR_PATH / f"{batch:016d}.pt")
 
     @staticmethod
-    def _parse_game(game: pgn.Game) -> TrainingDataset:
+    def _parse_game(game: chess.pgn.Game) -> TrainingDataset:
         """
         Convert a game's mainline moves into training examples.
         
@@ -115,4 +115,3 @@ class PGNParser:
         xy2 = ((int(y2) - 1) << 3) + (ord(x2) - ord("a"))
 
         return ((xy2 << 6) + xy1) * 5 + (PIECE_PROMOTION_MAP[move[4]] if len(move) == 5 else 0)
-
