@@ -38,7 +38,7 @@ PIECE_PROMOTION_MAP = {
 }
 
 # A training example consists of a board position and its corresponding move label.
-type TrainingExample = tuple[torch.Tensor, int]
+type TrainingExample = tuple[torch.Tensor, int, float]
 
 # A training dataset is a collection of training examples.
 type TrainingDataset = list[TrainingExample]
@@ -62,12 +62,14 @@ class PGNParser:
 
         with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
             while game := chess.pgn.read_game(pgn_file):
-                chunks.extend(PGNParser._parse_game(game))
+                chunk = PGNParser._parse_game(game)
 
-                if len(chunks) >= MAX_CHUNK_SIZE:
+                if chunk and len(chunks) + len(chunk) > MAX_CHUNK_SIZE:
                     PGNParser._write_chunk(chunks, batch)
                     chunks.clear()
                     batch += 1
+
+                chunks.extend(chunk)
 
             if chunks:
                 PGNParser._write_chunk(chunks, batch)
@@ -82,28 +84,62 @@ class PGNParser:
     def _parse_game(game: chess.pgn.Game) -> TrainingDataset:
         """
         Convert a game's mainline moves into training examples.
-        
-        Each board position is represented by a 12x8x8 tensor,
-        with one plane for each piece type and color.
+
+        Each training example contains:
+        - An 18x8x8 tensor representing the board position.
+        - An integer representing the encoded target move.
+        - A float representing the normalized halfmove clock.
+
+        Tensor plane encoding:
+            0-11: Piece placement (one plane per piece type and color).
+            12: Side to move.
+            13: White kingside castling rights.
+            14: White queenside castling rights.
+            15: Black kingside castling rights.
+            16: Black queenside castling rights.
+            17: En passant target square.
+
+        Only positions where Levi is the side to move are included.
         """
 
         board = game.board()
-        pairs: TrainingDataset = []
+        examples: TrainingDataset = []
+
+        if game.headers["White"].lower() == "gothamchess":
+            player_color = chess.WHITE
+        else:
+            player_color = chess.BLACK
 
         for move in game.mainline_moves():
-            tensor = torch.zeros(12, 8, 8)
+            if board.turn != player_color:
+                board.push(move)
+                continue
+
+            tensor = torch.zeros((18, 8, 8), dtype=torch.float32)
             move_id = PGNParser._parse_move(move.uci())
+            halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
-                x = square % 8
-                y = square // 8
+                x = chess.square_file(square)
+                y = 7 - chess.square_rank(square)
                 layer = PIECE_LAYER_MAP[piece.symbol()]
                 tensor[layer, y, x] = 1
 
-            pairs.append((tensor, move_id))
+            tensor[12].fill_(board.turn)
+            tensor[13].fill_(board.has_kingside_castling_rights(chess.WHITE))
+            tensor[14].fill_(board.has_queenside_castling_rights(chess.WHITE))
+            tensor[15].fill_(board.has_kingside_castling_rights(chess.BLACK))
+            tensor[16].fill_(board.has_queenside_castling_rights(chess.BLACK))
+
+            if board.ep_square is not None:
+                ep_y = 7 - chess.square_rank(board.ep_square)
+                ep_x = chess.square_file(board.ep_square)
+                tensor[17, ep_y, ep_x] = 1
+
+            examples.append((tensor, move_id, halfmove_clock))
             board.push(move)
 
-        return pairs
+        return examples
 
     @staticmethod
     def _parse_move(move: str) -> int:

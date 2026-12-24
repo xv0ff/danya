@@ -4,11 +4,26 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+import chess
 import chess.pgn
 import torch
 
 from levi_roseman.training import parser
 from levi_roseman.training.parser import PGNParser
+
+PGN_DATA = """\
+[Event "Game 1"]
+[White "gothamchess"]
+[Black "opponent"]
+
+1. e4 e5 2. d4 *
+
+[Event "Game 2"]
+[White "gothamchess"]
+[Black "opponent"]
+
+1. d4 *
+"""
 
 
 class TestPGNParser(TestCase):
@@ -32,44 +47,82 @@ class TestPGNParser(TestCase):
     def test_parse_game(self) -> None:
         """Test converting a game's mainline moves into training examples."""
 
-        game = chess.pgn.read_game(StringIO("1. e4 e5 *"))
+        pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. e4 e5 2. d4 d5 *'
+        game = chess.pgn.read_game(StringIO(pgn))
         examples = PGNParser._parse_game(game)
 
         self.assertEqual(len(examples), 2)
 
-        first_tensor, first_move = examples[0]
-        second_tensor, second_move = examples[1]
+        first_tensor, first_move, first_clock = examples[0]
+        second_tensor, second_move, second_clock = examples[1]
 
-        self.assertEqual(first_tensor.shape, (12, 8, 8))
-        self.assertEqual(second_tensor.shape, (12, 8, 8))
+        self.assertEqual(first_tensor.shape, (18, 8, 8))
+        self.assertEqual(second_tensor.shape, (18, 8, 8))
+
+        self.assertEqual(first_tensor.dtype, torch.float32)
+        self.assertEqual(second_tensor.dtype, torch.float32)
 
         self.assertEqual(first_move, PGNParser._parse_move("e2e4"))
-        self.assertEqual(second_move, PGNParser._parse_move("e7e5"))
+        self.assertEqual(second_move, PGNParser._parse_move("d2d4"))
 
-        # The first position should contain the initial board.
-        self.assertEqual(first_tensor[0, 1, 4].item(), 1)
-        self.assertEqual(first_tensor[6, 6, 4].item(), 1)
+        self.assertEqual(first_clock, 0.0)
+        self.assertEqual(second_clock, 0.0)
 
-        # The second position should reflect White's e4 move.
-        self.assertEqual(second_tensor[0, 3, 4].item(), 1)
-        self.assertEqual(second_tensor[0, 1, 4].item(), 0)
+        # Initial board piece placement.
+        self.assertEqual(first_tensor[0, 6, 4].item(), 1)
+        self.assertEqual(first_tensor[6, 1, 4].item(), 1)
+
+        # Side to move and castling rights.
+        self.assertTrue(torch.all(first_tensor[12] == 1))
+        self.assertTrue(torch.all(first_tensor[13] == 1))
+        self.assertTrue(torch.all(first_tensor[14] == 1))
+        self.assertTrue(torch.all(first_tensor[15] == 1))
+        self.assertTrue(torch.all(first_tensor[16] == 1))
+
+        # Position after 1. e4 e5.
+        self.assertEqual(second_tensor[0, 4, 4].item(), 1)
+        self.assertEqual(second_tensor[6, 3, 4].item(), 1)
+        self.assertEqual(second_tensor[0, 6, 4].item(), 0)
+
+        # En passant target square is e6.
+        self.assertEqual(second_tensor[17, 2, 4].item(), 1)
+
+    def test_parse_game_halfmove_clock(self) -> None:
+        """Test normalizing the halfmove clock."""
+
+        pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. e4 *'
+        game = chess.pgn.read_game(StringIO(pgn))
+        examples = PGNParser._parse_game(game)
+
+        self.assertEqual(examples[0][2], 0.0)
+        self.assertEqual(examples[1][2], 0.02)
+        self.assertEqual(examples[2][2], 0.04)
+
+    def test_parse_game_black_player(self) -> None:
+        """Test extracting examples when GothamChess plays Black."""
+
+        pgn = '[White "opponent"]\n[Black "gothamchess"]\n\n1. e4 e5 2. d4 *'
+        game = chess.pgn.read_game(StringIO(pgn))
+        examples = PGNParser._parse_game(game)
+
+        self.assertEqual(len(examples), 1)
+        self.assertEqual(examples[0][1], PGNParser._parse_move("e7e5"))
 
     def test_parse_game_empty(self) -> None:
         """Test parsing a game without moves."""
 
-        game = chess.pgn.read_game(StringIO("*"))
+        pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n*'
+        game = chess.pgn.read_game(StringIO(pgn))
 
         self.assertEqual(PGNParser._parse_game(game), [])
 
     def test_write_games_chunks(self) -> None:
         """Test writing parsed games into separate chunks."""
 
-        pgn_data = """[Event "Game 1"]\n\n1. e4 e5 *\n\n[Event "Game 2"]\n\n1. d4 *"""
-
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
             tensor_path = Path(temp_dir) / "tensors"
-            pgn_path.write_text(pgn_data, encoding="utf-8")
+            pgn_path.write_text(PGN_DATA, encoding="utf-8")
 
             with (
                 patch.object(parser, "PGN_PATH", pgn_path),
