@@ -8,7 +8,7 @@ PGN_PATH = Path("data/raw/levi-roseman.pgn")
 def write_games() -> None:
     """Fetch Levi's Chess.com games and write them to a PGN file."""
 
-    PGN_PATH.mkdir(parents=True, exist_ok=True)
+    PGN_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     with GameFetcher() as fetcher, PGN_PATH.open("w", encoding="utf-8") as file:
         for game in fetcher.fetch_games():
