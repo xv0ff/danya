@@ -19,7 +19,7 @@ class LGameFetcher:
                 is created with the default request configuration.
         """
 
-        self.client = client or Client(
+        self._client = client or Client(
             headers={"User-Agent": "xv0ff/6.7"},
             follow_redirects=True,
             timeout=10.0

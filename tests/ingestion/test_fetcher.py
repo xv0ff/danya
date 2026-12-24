@@ -17,9 +17,9 @@ class TestGameFetcher(TestCase):
         """Test default HTTP client configuration."""
 
         with LGameFetcher() as fetcher:
-            self.assertEqual(fetcher.client.headers["User-Agent"], "xv0ff/6.7")
-            self.assertTrue(fetcher.client.follow_redirects)
-            self.assertEqual(fetcher.client.timeout.read, 10.0)
+            self.assertEqual(fetcher._client.headers["User-Agent"], "xv0ff/6.7")
+            self.assertTrue(fetcher._client.follow_redirects)
+            self.assertEqual(fetcher._client.timeout.read, 10.0)
 
     def test_fetch_games_200(self) -> None:
         """Test fetching games across multiple months."""
