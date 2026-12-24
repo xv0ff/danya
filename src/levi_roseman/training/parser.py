@@ -120,8 +120,8 @@ class PGNParser:
             halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
-                x = chess.square_file(square)
                 y = 7 - chess.square_rank(square)
+                x = chess.square_file(square)
                 layer = PIECE_LAYER_MAP[piece.symbol()]
                 tensor[layer, y, x] = 1
 
