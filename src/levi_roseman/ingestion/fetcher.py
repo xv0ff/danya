@@ -6,12 +6,18 @@ from httpx import Client
 
 
 class GameFetcher:
-    """Fetches Levi's games from the Chess.com Public API."""
+    """Fetch Levi's chess games from the Chess.com Public API."""
 
     BASE_URL = "https://api.chess.com/pub/player/gothamchess"
 
     def __init__(self, client: Client | None = None) -> None:
-        """Initialize an HTTP client for API requests."""
+        """
+        Initialize the game fetcher.
+
+        Args:
+            client: Optional HTTP client for API requests. If omitted, a client
+                is created with the default request configuration.
+        """
 
         self.client = client or Client(
             headers={"User-Agent": "xv0ff/6.7"},
@@ -20,7 +26,17 @@ class GameFetcher:
         )
 
     def fetch_games(self) -> Iterator[str]:
-        """Yield Levi's games as PGN strings, starting from their join date."""
+        """
+        Fetch and yield Levi's games as PGN strings, starting from their
+        Chess.com account creation month and continuing through the current month.
+
+        Yields:
+            PGN strings, one for each game returned by the API.
+
+        Raises:
+            httpx.HTTPStatusError: If an API request returns an unsuccessful status.
+            httpx.RequestError: If an HTTP request fails.
+        """
 
         now = datetime.now(UTC)
         start_year, start_month = self._fetch_join_date()
@@ -40,7 +56,16 @@ class GameFetcher:
                 start_month = 1
 
     def _fetch_join_date(self) -> tuple[int, int]:
-        """Fetch Levi's Chess.com join date as a (year, month) tuple."""
+        """
+        Retrieve the Chess.com account creation date.
+
+        Returns:
+            A tuple containing the account creation year and month.
+
+        Raises:
+            httpx.HTTPStatusError: If the API request returns an unsuccessful status.
+            httpx.RequestError: If the HTTP request fails.
+        """
 
         res = self.client.get(self.BASE_URL)
         res.raise_for_status()
@@ -48,7 +73,11 @@ class GameFetcher:
         return (join_date.year, join_date.month)
 
     def __enter__(self) -> Self:
+        """Return the fetcher when entering a context manager."""
+
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """Close the HTTP client when exiting a context manager."""
+
         self.client.close()

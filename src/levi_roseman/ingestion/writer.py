@@ -6,7 +6,15 @@ PGN_PATH = Path("data/raw/levi-roseman.pgn")
 
 
 def write_games() -> None:
-    """Fetch Levi's Chess.com games and write them to a PGN file."""
+    """
+    Fetch Levi's Chess.com games and write them to a PGN file.
+
+    Creates the parent directory if it does not exist. Existing file contents
+    are overwritten.
+
+    Returns:
+        None. Games are written to PGN_PATH, separated by blank lines.
+    """
 
     PGN_PATH.parent.mkdir(parents=True, exist_ok=True)
 

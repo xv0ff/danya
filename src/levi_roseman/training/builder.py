@@ -47,11 +47,19 @@ type TrainingExample = tuple[torch.Tensor, int, float]
 type TrainingDataset = list[TrainingExample]
 
 class DatasetBuilder:
-    """Parse PGN games into position tensors and encoded move labels."""
+    """Build training and validation datasets from PGN chess games."""
 
     @classmethod
     def build(cls, validation_ratio=0.20, seed=67) -> None:
-        """Build training and validation datasets from PGN games."""
+        """
+        Build training and validation datasets from PGN games.
+
+        Args:
+            validation_ratio: Fraction of games reserved for validation.
+            seed: Random seed for reproducible dataset splitting.
+
+        The resulting chunks are saved to TENSOR_PATH.
+        """
 
         games = []
 
@@ -71,10 +79,11 @@ class DatasetBuilder:
     @classmethod
     def _write_games(cls, games: Iterable[chess.pgn.Game], dataset_name: str) -> None:
         """
-        Parse PGN games into training examples and write them to disk in chunks.
+        Convert PGN games into training examples and save them in chunks.
 
-        Chunks are written when they reach or exceed MAX_CHUNK_SIZE.
-        The final chunk may contain fewer examples.
+        Args:
+            games: PGN games to parse.
+            dataset_name: Prefix used for the output filenames.
         """
 
         batch = 0
@@ -97,30 +106,35 @@ class DatasetBuilder:
 
     @staticmethod
     def _write_chunk(chunk: TrainingDataset, dataset_name: str, batch: int) -> None:
-        """Serialize a training dataset chunk to disk."""
+        """Serialize a dataset chunk to a PyTorch file."""
 
         torch.save(chunk, TENSOR_PATH / f"{dataset_name}-{batch:016d}.pt")
 
     @staticmethod
     def _parse_game(game: chess.pgn.Game) -> TrainingDataset:
         """
-        Convert a game's mainline moves into training examples.
+        Convert a game's mainline moves into board tensors and encoded move labels.
 
         Each training example contains:
-        - An 18x8x8 tensor representing the board position.
-        - An integer representing the encoded target move.
-        - A float representing the normalized halfmove clock.
+            - An 18x8x8 float tensor representing the board position.
+            - An integer representing the encoded target move.
+            - A float representing the normalized halfmove clock.
 
-        Tensor plane encoding:
-            0-11: Piece placement (one plane per piece type and color).
+        Tensor planes:
+            0-11: Piece placement, one plane per piece type and color.
             12: Side to move.
-            13: White kingside castling rights.
-            14: White queenside castling rights.
-            15: Black kingside castling rights.
-            16: Black queenside castling rights.
+            13-16: Castling rights (White kingside, White queenside,
+                Black kingside, Black queenside).
             17: En passant target square.
 
         Only positions where Levi is the side to move are included.
+
+        Args:
+            game: PGN game to convert.
+
+        Returns:
+            A list of training examples containing the board tensor,
+            encoded move label, and normalized halfmove clock.
         """
 
         board = game.board()

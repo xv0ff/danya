@@ -61,6 +61,7 @@ class MoveEncoder:
         Returns:
             The square in the current player's board orientation.
         """
+
         return square if turn == chess.WHITE else 63 - square
 
     @classmethod
@@ -78,6 +79,7 @@ class MoveEncoder:
         Returns:
             An integer in the range [0, 4671] representing the move.
         """
+
         # Rotate the squares when Black is to move.
         from_sq = cls._orient_square(move.from_square, board.turn)
         to_sq = cls._orient_square(move.to_square, board.turn)
