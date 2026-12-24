@@ -195,16 +195,16 @@ class TestDatasetBuilder(TestCase):
             ):
                 DatasetBuilder.build(validation_ratio=0.5, seed=42)
 
-                first_training = torch.load(sorted(tensor_path.glob("training-*.pt"))[0], weights_only=False)
-                first_validation = torch.load(sorted(tensor_path.glob("validation-*.pt"))[0], weights_only=False)
+                first_training = torch.load(min(tensor_path.glob("training-*.pt")), weights_only=False)
+                first_validation = torch.load(min(tensor_path.glob("validation-*.pt")), weights_only=False)
 
                 for path in tensor_path.glob("*.pt"):
                     path.unlink()
 
                 DatasetBuilder.build(validation_ratio=0.5, seed=42)
 
-                second_training = torch.load(sorted(tensor_path.glob("training-*.pt"))[0], weights_only=False)
-                second_validation = torch.load(sorted(tensor_path.glob("validation-*.pt"))[0], weights_only=False)
+                second_training = torch.load(min(tensor_path.glob("training-*.pt")), weights_only=False)
+                second_validation = torch.load(min(tensor_path.glob("validation-*.pt")), weights_only=False)
 
             self.assertEqual([example[1] for example in first_training], [example[1] for example in second_training])
             self.assertEqual([example[1] for example in first_validation], [example[1] for example in second_validation])
