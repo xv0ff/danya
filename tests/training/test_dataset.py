@@ -1,0 +1,111 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import torch
+
+import levi_roseman.training.dataset as dataset_module
+from levi_roseman.training.dataset import LDataset
+
+TEST_METADATA = {
+    "training": {
+        "total_examples": 7,
+        "chunks": [
+            {"file": "training-0000000000000000.pt", "examples": 2},
+            {"file": "training-0000000000000001.pt", "examples": 1},
+            {"file": "training-0000000000000002.pt", "examples": 2},
+            {"file": "training-0000000000000003.pt", "examples": 1},
+            {"file": "training-0000000000000004.pt", "examples": 1}
+        ],
+    }
+}
+
+
+class TestDataset(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.tensor_path = Path(self.temp_dir.name)
+
+        self.patch_tensor_path = patch.object(dataset_module, "TENSOR_PATH", self.tensor_path)
+        self.patch_tensor_path.start()
+
+        self._write_chunk("training-0000000000000000.pt", [10, 20])
+        self._write_chunk("training-0000000000000001.pt", [30])
+        self._write_chunk("training-0000000000000002.pt", [40, 50])
+        self._write_chunk("training-0000000000000003.pt", [70])
+        self._write_chunk("training-0000000000000004.pt", [80])
+
+        self._write_metadata(TEST_METADATA)
+
+    def tearDown(self) -> None:
+        self.patch_tensor_path.stop()
+        self.temp_dir.cleanup()
+
+    @staticmethod
+    def _write_chunk(filename: str, values: list[int]) -> None:
+        examples = [(torch.tensor([value]), value, 0.5) for value in values]
+        torch.save(examples, dataset_module.TENSOR_PATH / filename)
+
+    def _write_metadata(self, metadata: dict) -> None:
+        with (self.tensor_path / "metadata.json").open("w", encoding="utf-8") as file:
+            json.dump(metadata, file)
+
+    def test_len(self) -> None:
+        """Test that the dataset reports the total number of examples."""
+
+        dataset = LDataset("training")
+        self.assertEqual(len(dataset), 7)
+
+    def test_getitem_first_chunk(self) -> None:
+        """Test retrieving examples from the first chunk."""
+
+        dataset = LDataset("training")
+        example = dataset[0]
+        self.assertEqual(example[1], 10)
+        self.assertEqual(example[2], 0.5)
+
+    def test_getitem_chunk_boundary(self) -> None:
+        """Test retrieving examples across chunk boundaries."""
+
+        dataset = LDataset("training")
+        self.assertEqual(dataset[1][1], 20)
+        self.assertEqual(dataset[2][1], 30)
+        self.assertEqual(dataset[3][1], 40)
+
+    def test_getitem_last_example(self) -> None:
+        """Test retrieving the final example in the dataset."""
+
+        dataset = LDataset("training")
+        self.assertEqual(dataset[6][1], 80)
+
+    def test_chunk_is_cached(self) -> None:
+        """Test that accessing the same chunk does not load it twice."""
+
+        dataset = LDataset("training")
+
+        with patch.object(dataset_module.torch, "load", wraps=torch.load) as mock_load:
+            dataset[0]
+            dataset[1]
+
+        mock_load.assert_called_once()
+
+    def test_cache_lru_eviction(self) -> None:
+        """Test that the least recently used chunk is evicted."""
+        dataset = LDataset("training")
+
+        # Fill the cache with chunks 0–3.
+        for index in [0, 2, 3, 5]:
+            dataset[index]
+
+        self.assertEqual(list(dataset._cache.keys()), [0, 1, 2, 3])
+
+        # Make chunk 0 the most recently used.
+        dataset[0]
+
+        # Load chunk 4, evicting chunk 1.
+        dataset[6]
+
+        self.assertEqual(list(dataset._cache.keys()), [2, 3, 0, 4])
+        self.assertNotIn(1, dataset._cache)
