@@ -13,7 +13,8 @@ MOCK_DATA_200 = {"games": [{"pgn": "a\nb\nc"}, {"pgn": "b\nc\nd"}, {"pgn": "c\nd
 
 
 class TestGameFetcher(TestCase):
-    def _fetch(self, handler, current_date=datetime(2026, 12, 1, tzinfo=UTC)):
+    @staticmethod
+    def _fetch(handler, current_date=datetime(2026, 12, 1, tzinfo=UTC)):
         """Run fetch_games with a mocked HTTP transport and fixed date."""
 
         transport = httpx.MockTransport(handler)
@@ -26,7 +27,8 @@ class TestGameFetcher(TestCase):
             mock_datetime.now.return_value = current_date
             return list(fetcher.fetch_games())
 
-    def _handler(self, joined_date, game_data=MOCK_DATA_200):
+    @staticmethod
+    def _handler(joined_date, game_data=MOCK_DATA_200):
         """Create a handler returning mocked profile and monthly responses."""
 
         timestamp = joined_date.timestamp()
