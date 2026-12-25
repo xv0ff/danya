@@ -119,7 +119,6 @@ class LDatasetBuilder:
         torch.save(self._chunks, TENSOR_PATH / filename)
 
         example_count = len(self._chunks)
-
         self._metadata["total_examples"] += example_count
         self._metadata["chunks"].append({"file": filename, "examples": example_count})
 
