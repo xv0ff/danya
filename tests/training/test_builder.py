@@ -13,7 +13,7 @@ from levi_roseman.training import builder
 from levi_roseman.training.builder import LDatasetBuilder
 from levi_roseman.training.move_encoder import MoveEncoder
 
-PGN_DATA = """\
+TEST_PGN_DATA = """\
 [Event "Game 1"]
 [White "gothamchess"]
 [Black "opponent"]
@@ -116,7 +116,7 @@ class TestDatasetBuilder(TestCase):
         """Test writing parsed games into separate chunks."""
 
         games = []
-        pgn_file = StringIO(PGN_DATA)
+        pgn_file = StringIO(TEST_PGN_DATA)
 
         while game := chess.pgn.read_game(pgn_file):
             games.append(game)
@@ -174,7 +174,7 @@ class TestDatasetBuilder(TestCase):
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
             tensor_path = Path(temp_dir) / "tensors"
-            pgn_path.write_text(PGN_DATA, encoding="utf-8")
+            pgn_path.write_text(TEST_PGN_DATA, encoding="utf-8")
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
@@ -205,7 +205,7 @@ class TestDatasetBuilder(TestCase):
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
             tensor_path = Path(temp_dir) / "tensors"
-            pgn_path.write_text(PGN_DATA, encoding="utf-8")
+            pgn_path.write_text(TEST_PGN_DATA, encoding="utf-8")
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
