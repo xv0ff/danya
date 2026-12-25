@@ -319,14 +319,13 @@ class TestDatasetBuilder(TestCase):
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
                 patch.object(builder, "TENSOR_PATH", tensor_path),
+                self.assertRaises(ValueError)
             ):
-                with self.assertRaises(ValueError):
-                    LDatasetBuilder.build()
+                LDatasetBuilder.build()
 
     def test_build_invalid_validation_ratio(self) -> None:
         """Test rejecting invalid validation ratios."""
 
         for ratio in (0, 1, -0.1, 1.1):
-            with self.subTest(ratio=ratio):
-                with self.assertRaises(ValueError):
-                    LDatasetBuilder.build(validation_ratio=ratio)
+            with self.subTest(ratio=ratio), self.assertRaises(ValueError):
+                LDatasetBuilder.build(validation_ratio=ratio)
