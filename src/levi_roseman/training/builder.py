@@ -32,9 +32,8 @@ PIECE_LAYER_MAP = {
     "k": 11
 }
 
-# A training example consists of a board position, its encoded move label,
-# and its normalized halfmove clock.
-type LTrainingExample = tuple[torch.Tensor, int, float]
+# A training example consists of a board position and its encoded move label.
+type LTrainingExample = tuple[torch.Tensor, int]
 
 # A training dataset is a collection of training examples.
 type LTrainingDataset = list[LTrainingExample]
@@ -158,7 +157,8 @@ class LDatasetBuilder:
             12: Side to move.
             13-16: Castling rights (White kingside, White queenside,
                 Black kingside, Black queenside).
-            17: En passant target square.
+            17: Halfmove clock
+            18: En passant target square.
 
         Only positions where Levi is the side to move are included.
 
@@ -185,9 +185,8 @@ class LDatasetBuilder:
                 board.push(move)
                 continue
 
-            tensor = torch.zeros((18, 8, 8), dtype=torch.float32)
+            tensor = torch.zeros((19, 8, 8), dtype=torch.float32)
             move_id = MoveEncoder.encode(move, board)
-            halfmove_clock = min(board.halfmove_clock, 100) / 100
 
             for square, piece in board.piece_map().items():
                 y = 7 - chess.square_rank(square)
@@ -200,13 +199,14 @@ class LDatasetBuilder:
             tensor[14].fill_(board.has_queenside_castling_rights(chess.WHITE))
             tensor[15].fill_(board.has_kingside_castling_rights(chess.BLACK))
             tensor[16].fill_(board.has_queenside_castling_rights(chess.BLACK))
+            tensor[17].fill_(min(board.halfmove_clock, 100) / 100)
 
             if board.ep_square is not None:
                 ep_y = 7 - chess.square_rank(board.ep_square)
                 ep_x = chess.square_file(board.ep_square)
-                tensor[17, ep_y, ep_x] = 1
+                tensor[18, ep_y, ep_x] = 1
 
-            examples.append((tensor, move_id, halfmove_clock))
+            examples.append((tensor, move_id))
             board.push(move)
 
         return examples
