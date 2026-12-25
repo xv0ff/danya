@@ -63,11 +63,17 @@ class LDatasetBuilder:
         The resulting chunks are saved to TENSOR_PATH.
         """
 
+        if not 0 < validation_ratio < 1:
+            raise ValueError("Validation ratio must be between 0 and 1 exclusive.")
+
         games = []
 
         with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
             while game := chess.pgn.read_game(pgn_file):
                 games.append(game)
+
+        if len(games) < 2:
+            raise ValueError("Must have at least 2 games.")
 
         Random(seed).shuffle(games)
 
@@ -169,8 +175,10 @@ class LDatasetBuilder:
 
         if game.headers["White"].lower() == "gothamchess":
             player_color = chess.WHITE
-        else:
+        elif game.headers["Black"].lower() == "gothamchess":
             player_color = chess.BLACK
+        else:
+            raise ValueError("Invalid PGN.")
 
         for move in game.mainline_moves():
             if board.turn != player_color:

@@ -249,3 +249,22 @@ class TestDatasetBuilder(TestCase):
 
             self.assertEqual(metadata["training"]["total_examples"], 0)
             self.assertEqual(metadata["validation"]["total_examples"], 0)
+
+    def test_build_invalid_validation_ratio(self) -> None:
+        """Test rejecting invalid validation ratios."""
+
+        for ratio in (0, 1, -0.1, 1.1):
+            with self.subTest(ratio=ratio):
+                with self.assertRaises(ValueError):
+                    LDatasetBuilder.build(validation_ratio=ratio)
+    
+    def test_build_empty(self) -> None:
+        """Test rejecting an empty PGN file."""
+
+        with TemporaryDirectory() as temp_dir:
+            pgn_path = Path(temp_dir) / "games.pgn"
+            pgn_path.write_text("", encoding="utf-8")
+
+            with patch.object(builder, "PGN_PATH", pgn_path):
+                with self.assertRaises(ValueError):
+                    LDatasetBuilder.build()
