@@ -13,6 +13,32 @@ MOCK_DATA_200 = {"games": [{"pgn": "a\nb\nc"}, {"pgn": "b\nc\nd"}, {"pgn": "c\nd
 
 
 class TestGameFetcher(TestCase):
+    def _fetch(self, handler, current_date=datetime(2026, 12, 1, tzinfo=UTC)):
+        """Run fetch_games with a mocked HTTP transport and fixed date."""
+
+        transport = httpx.MockTransport(handler)
+
+        with (
+            patch("levi_roseman.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
+            httpx.Client(transport=transport) as client,
+            LGameFetcher(client=client) as fetcher,
+        ):
+            mock_datetime.now.return_value = current_date
+            return list(fetcher.fetch_games())
+
+    def _handler(self, joined_date, game_data=MOCK_DATA_200):
+        """Create a handler returning mocked profile and monthly responses."""
+
+        timestamp = joined_date.timestamp()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == PROFILE_URL:
+                return httpx.Response(200, json={"joined": timestamp})
+
+            return httpx.Response(200, json=game_data)
+
+        return handler
+
     def test_init(self) -> None:
         """Test default HTTP client configuration."""
 
@@ -153,29 +179,3 @@ class TestGameFetcher(TestCase):
         self._fetch(handler)
 
         self.assertEqual(requests[1:], [f"{GAMES_URL}/2026/10", f"{GAMES_URL}/2026/11", f"{GAMES_URL}/2026/12"])
-
-    def _fetch(self, handler, current_date=datetime(2026, 12, 1, tzinfo=UTC)):
-        """Run fetch_games with a mocked HTTP transport and fixed date."""
-
-        transport = httpx.MockTransport(handler)
-
-        with (
-            patch("levi_roseman.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
-            httpx.Client(transport=transport) as client,
-            LGameFetcher(client=client) as fetcher,
-        ):
-            mock_datetime.now.return_value = current_date
-            return list(fetcher.fetch_games())
-
-    def _handler(self, joined_date, game_data=MOCK_DATA_200):
-        """Create a handler returning mocked profile and monthly responses."""
-
-        timestamp = joined_date.timestamp()
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            if request.url.path == PROFILE_URL:
-                return httpx.Response(200, json={"joined": timestamp})
-
-            return httpx.Response(200, json=game_data)
-
-        return handler
