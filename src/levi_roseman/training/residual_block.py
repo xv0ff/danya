@@ -32,4 +32,5 @@ class ResidualBlock(nn.Module):
         out = self.bn2(self.conv2(out))
         out += residual
         out = self.relu(out)
+
         return out
