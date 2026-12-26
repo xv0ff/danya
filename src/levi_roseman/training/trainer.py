@@ -24,7 +24,7 @@ class LTrainer:
         training_losses = []
         validation_losses = []
 
-        for epoch in range(epochs):
+        for _ in range(epochs):
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
