@@ -15,13 +15,12 @@ class TestLDataLoader(TestCase):
     def _create_test_dataset() -> TensorDataset:
         """Create a small dataset for testing DataLoader behavior."""
 
-        boards = torch.randn(10, 18, 8, 8)
+        boards = torch.randn(10, 19, 8, 8)
         moves = torch.randint(0, 100, (10,))
-        halfmove_clocks = torch.rand(10)
 
-        return TensorDataset(boards, moves, halfmove_clocks)
+        return TensorDataset(boards, moves)
 
-    def test_init(self):
+    def test_init(self) -> None:
         """Initialize a DataLoader with the specified configuration."""
 
         loader = LDataLoader(self.dataset, batch_size=4, shuffle=True)
@@ -30,7 +29,7 @@ class TestLDataLoader(TestCase):
         self.assertEqual(loader.batch_size, 4)
         self.assertIsInstance(loader.sampler, RandomSampler)
 
-    def test_init_defaults(self):
+    def test_init_defaults(self) -> None:
         """Initialize a DataLoader using its default configuration."""
 
         loader = LDataLoader(self.dataset)
@@ -39,7 +38,7 @@ class TestLDataLoader(TestCase):
         self.assertEqual(loader.batch_size, 64)
         self.assertIsInstance(loader.sampler, SequentialSampler)
 
-    def test_create(self):
+    def test_create(self) -> None:
         """Create training and validation DataLoaders."""
 
         training_dataset = self._create_test_dataset()
@@ -67,7 +66,7 @@ class TestLDataLoader(TestCase):
 
         self.assertEqual(mock_dataset.call_count, 2)
 
-    def test_create_default_batch_size(self):
+    def test_create_default_batch_size(self) -> None:
         """Create training and validation DataLoaders with the default batch size."""
 
         training_dataset = self._create_test_dataset()
@@ -82,28 +81,26 @@ class TestLDataLoader(TestCase):
         self.assertEqual(training_loader.batch_size, 64)
         self.assertEqual(validation_loader.batch_size, 64)
 
-    def test_batch_shapes(self):
+    def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""
 
         loader = LDataLoader(self.dataset, batch_size=4)
-        boards, moves, halfmove_clocks = next(iter(loader))
+        boards, moves = next(iter(loader))
 
-        self.assertEqual(boards.shape, (4, 18, 8, 8))
+        self.assertEqual(boards.shape, (4, 19, 8, 8))
         self.assertEqual(moves.shape, (4,))
-        self.assertEqual(halfmove_clocks.shape, (4,))
 
-    def test_batch_contents(self):
+    def test_batch_contents(self) -> None:
         """Verify that batching preserves the original dataset values."""
 
         loader = LDataLoader(self.dataset, batch_size=10, shuffle=False)
-        boards, moves, halfmove_clocks = next(iter(loader))
-        expected_boards, expected_moves, expected_clocks = self.dataset[:]
+        boards, moves = next(iter(loader))
+        expected_boards, expected_moves = self.dataset[:]
 
         self.assertTrue(torch.equal(boards, expected_boards))
         self.assertTrue(torch.equal(moves, expected_moves))
-        self.assertTrue(torch.equal(halfmove_clocks, expected_clocks))
 
-    def test_last_batch_size(self):
+    def test_last_batch_size(self) -> None:
         """Verify that the final batch contains remaining examples."""
 
         loader = LDataLoader(self.dataset, batch_size=4, shuffle=False)
