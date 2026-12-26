@@ -115,7 +115,7 @@ class TestDatasetBuilder(TestCase):
         game = chess.pgn.read_game(StringIO(TEST_PGN_DATA_2))
         examples = LDatasetBuilder._parse_game(game)
 
-        self.assertEqual(torch.all(examples[-1][0][17] == 1.0).item(), True)
+        self.assertTrue(torch.all(examples[-1][0][17] == 1.0))
 
     def test_parse_game_black_player(self) -> None:
         """Test extracting examples when GothamChess plays Black."""

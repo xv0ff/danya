@@ -147,7 +147,7 @@ class LDatasetBuilder:
         Convert a game's mainline moves into board tensors and encoded move labels.
 
         Each training example contains:
-            - An 18x8x8 float tensor representing the board position.
+            - An 19x8x8 float tensor representing the board position.
             - An integer representing the encoded target move.
             - A float representing the normalized halfmove clock.
 
