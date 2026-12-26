@@ -27,7 +27,8 @@ class ResidualBlock(nn.Module):
         """
 
         residual = x
-        out = self.relu(self.bn1(self.conv1(x)))
+        out = self.bn1(self.conv1(x))
+        out = self.relu(out)
         out = self.bn2(self.conv2(out))
         out += residual
         out = self.relu(out)
