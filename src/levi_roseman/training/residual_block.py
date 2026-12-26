@@ -17,7 +17,8 @@ class ResidualBlock(nn.Module):
         self.relu = nn.ReLU(inplace=True)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Apply convolutions and add the original input through a skip connection.
+        """
+        Apply convolutions and add the original input through a skip connection.
 
         Args:
             x: Input feature map of shape (batch, channels, height, width).
