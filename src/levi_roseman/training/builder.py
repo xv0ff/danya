@@ -13,7 +13,7 @@ from levi_roseman.training.move_encoder import MoveEncoder
 MAX_CHUNK_SIZE = 100_000
 
 # Directory where serialized position tensors and move labels are stored.
-TENSOR_PATH = Path("data/tensors")
+TENSORS_PATH = Path("data/tensors")
 
 # Maps each piece symbol to its corresponding tensor layer.
 # Uppercase symbols represent white pieces; lowercase symbols represent black pieces.
@@ -91,7 +91,7 @@ class LDatasetBuilder:
             games: PGN games to parse.
         """
 
-        TENSOR_PATH.mkdir(parents=True, exist_ok=True)
+        TENSORS_PATH.mkdir(parents=True, exist_ok=True)
 
         for game in games:
             examples = self._parse_game(game)
@@ -116,7 +116,7 @@ class LDatasetBuilder:
         """Serialize the current chunk and update its metadata."""
 
         filename = f"{self._dataset_name}-{self._batch:016d}.pt"
-        torch.save(self._chunks, TENSOR_PATH / filename)
+        torch.save(self._chunks, TENSORS_PATH / filename)
 
         example_count = len(self._chunks)
         self._metadata["total_examples"] += example_count
@@ -128,7 +128,7 @@ class LDatasetBuilder:
     def _write_metadata(self) -> None:
         """Update the metadata file with information about this dataset split."""
 
-        metadata_path = TENSOR_PATH / "metadata.json"
+        metadata_path = TENSORS_PATH / "metadata.json"
 
         if metadata_path.exists():
             with metadata_path.open("r", encoding="utf-8") as file:
