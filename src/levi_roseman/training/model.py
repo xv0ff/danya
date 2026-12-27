@@ -13,16 +13,12 @@ class LModel(nn.Module):
 
         super().__init__()
 
-        self.conv1 = nn.Conv2d(19, 64, 3, padding=1)
-        self.residual_blocks = nn.Sequential(
-            ResidualBlock(64),
-            ResidualBlock(64),
-            ResidualBlock(64),
-            ResidualBlock(64),
+        self.conv = nn.Conv2d(19, 64, 3, padding=1)
+        self.residual_trunk = nn.Sequential(
+            ResidualBlock(64), ResidualBlock(64),
+            ResidualBlock(64), ResidualBlock(64)
         )
-        self.flatten = nn.Flatten()
-        self.fc1 = nn.Linear(4096, 512)
-        self.fc2 = nn.Linear(512, 4672)
+        self.policy_head = nn.Conv2d(64, 73, 1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Return move prediction logits for a batch of chess positions.
@@ -34,10 +30,10 @@ class LModel(nn.Module):
             Move prediction logits with shape (B, 4672).
         """
 
-        x = F.relu(self.conv1(x))
-        x = self.residual_blocks(x)
-        x = self.flatten(x)
-        x = F.relu(self.fc1(x))
-        x = self.fc2(x)
+        x = F.relu(self.conv(x))
+        x = self.residual_trunk(x)
+        x = self.policy_head(x)
+        x = x.permute(0, 2, 3, 1)
+        x = x.reshape(x.shape[0], 4672)
 
         return x
