@@ -9,7 +9,14 @@ from levi_roseman.ingestion.fetcher import LGameFetcher
 PROFILE_URL = "/pub/player/gothamchess"
 GAMES_URL = PROFILE_URL + "/games"
 
-MOCK_DATA_200 = {"games": [{"pgn": "a\nb\nc"}, {"pgn": "b\nc\nd"}, {"pgn": "c\nd\nf"}]} 
+MOCK_DATA_200 = {
+    "games": [
+        {"pgn": "standard-1", "rules": "chess"},
+        {"pgn": "bughouse-1", "rules": "bughouse"},
+        {"pgn": "standard-2", "rules": "chess"},
+        {"pgn": "chess960-1", "rules": "chess960"},
+    ]
+}
 
 
 class TestGameFetcher(TestCase):
@@ -50,20 +57,31 @@ class TestGameFetcher(TestCase):
             self.assertEqual(fetcher._client.timeout.read, 10.0)
 
     def test_fetch_games_200(self) -> None:
-        """Test fetching games across multiple months."""
+        """Test fetching standard chess games across multiple months."""
 
         handler = self._handler(datetime(2025, 1, 1, tzinfo=UTC))
         games = self._fetch(handler)
 
-        self.assertEqual(list(games), ["a\nb\nc", "b\nc\nd", "c\nd\nf"] * 24)
+        self.assertEqual(games, ["standard-1", "standard-2"] * 24)
+
+    def test_fetch_games_filters_variants(self) -> None:
+        """Test that only standard chess games are yielded."""
+
+        handler = self._handler(datetime(2026, 12, 1, tzinfo=UTC))
+        games = self._fetch(handler)
+
+        self.assertEqual(games, ["standard-1", "standard-2"])
 
     def test_fetch_games_empty(self) -> None:
         """Test fetching when the player has no games."""
 
-        handler = self._handler(datetime(2026, 11, 1, tzinfo=UTC), {"games": []})
+        handler = self._handler(
+            datetime(2026, 11, 1, tzinfo=UTC),
+            {"games": []},
+        )
         games = self._fetch(handler)
 
-        self.assertEqual(list(games), [])
+        self.assertEqual(games, [])
 
     def test_fetch_games_single_month(self) -> None:
         """Test fetching games when the player joined this month."""
@@ -71,7 +89,7 @@ class TestGameFetcher(TestCase):
         handler = self._handler(datetime(2026, 12, 15, tzinfo=UTC))
         games = self._fetch(handler)
 
-        self.assertEqual(list(games), ["a\nb\nc", "b\nc\nd", "c\nd\nf"])
+        self.assertEqual(games, ["standard-1", "standard-2"])
 
     def test_fetch_games_year_transition(self) -> None:
         """Test fetching across a December-to-January transition."""
@@ -89,8 +107,15 @@ class TestGameFetcher(TestCase):
 
         games = self._fetch(handler, datetime(2026, 2, 1, tzinfo=UTC))
 
-        self.assertEqual(len(list(games)), 9)
-        self.assertEqual(requests[1:], [f"{GAMES_URL}/2025/12", f"{GAMES_URL}/2026/01", f"{GAMES_URL}/2026/02"])
+        self.assertEqual(len(games), 6)
+        self.assertEqual(
+            requests[1:],
+            [
+                f"{GAMES_URL}/2025/12",
+                f"{GAMES_URL}/2026/01",
+                f"{GAMES_URL}/2026/02",
+            ],
+        )
 
     def test_fetch_games_profile_404(self) -> None:
         """Test behavior when the player profile does not exist."""
@@ -180,4 +205,11 @@ class TestGameFetcher(TestCase):
 
         self._fetch(handler)
 
-        self.assertEqual(requests[1:], [f"{GAMES_URL}/2026/10", f"{GAMES_URL}/2026/11", f"{GAMES_URL}/2026/12"])
+        self.assertEqual(
+            requests[1:],
+            [
+                f"{GAMES_URL}/2026/10",
+                f"{GAMES_URL}/2026/11",
+                f"{GAMES_URL}/2026/12",
+            ],
+        )

@@ -47,7 +47,8 @@ class LGameFetcher:
             res.raise_for_status()
 
             for game in res.json()["games"]:
-                yield game["pgn"]
+                if game["rules"] == "chess":
+                    yield game["pgn"]
 
             start_month += 1
 
