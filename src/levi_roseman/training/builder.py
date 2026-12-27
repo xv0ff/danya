@@ -59,7 +59,7 @@ class LDatasetBuilder:
             validation_ratio: Fraction of games reserved for validation.
             seed: Random seed for reproducible dataset splitting.
 
-        The resulting chunks are saved to TENSOR_PATH.
+        The resulting chunks are saved to TENSORS_PATH.
         """
 
         if not 0 < validation_ratio < 1:

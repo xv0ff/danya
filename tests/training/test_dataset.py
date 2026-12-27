@@ -26,10 +26,10 @@ TEST_METADATA = {
 class TestDataset(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.tensor_path = Path(self.temp_dir.name)
+        self.tensors_path = Path(self.temp_dir.name)
 
-        self.patch_tensor_path = patch.object(dataset_module, "TENSOR_PATH", self.tensor_path)
-        self.patch_tensor_path.start()
+        self.patch_tensors_path = patch.object(dataset_module, "TENSORS_PATH", self.tensors_path)
+        self.patch_tensors_path.start()
 
         self._write_chunk("training-0000000000000000.pt", [10, 20])
         self._write_chunk("training-0000000000000001.pt", [30])
@@ -40,16 +40,16 @@ class TestDataset(unittest.TestCase):
         self._write_metadata(TEST_METADATA)
 
     def tearDown(self) -> None:
-        self.patch_tensor_path.stop()
+        self.patch_tensors_path.stop()
         self.temp_dir.cleanup()
 
     @staticmethod
     def _write_chunk(filename: str, values: list[int]) -> None:
         examples = [(torch.tensor([value]), value, 0.5) for value in values]
-        torch.save(examples, dataset_module.TENSOR_PATH / filename)
+        torch.save(examples, dataset_module.TENSORS_PATH / filename)
 
     def _write_metadata(self, metadata: dict) -> None:
-        with (self.tensor_path / "metadata.json").open("w", encoding="utf-8") as file:
+        with (self.tensors_path / "metadata.json").open("w", encoding="utf-8") as file:
             json.dump(metadata, file)
 
     def test_len(self) -> None:

@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import patch
 
 import torch
 from torch import nn
@@ -79,8 +80,9 @@ class TestLTrainer(TestCase):
         self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
         self.assertGreaterEqual(loss, 0.0)
 
-    def test_train(self) -> None:
-        """Verify that training returns one loss per epoch for both datasets."""
+    @patch("levi_roseman.training.trainer.Checkpoint.save")
+    def test_train(self, mock_save) -> None:
+        """Verify that training returns losses and saves checkpoints each epoch."""
 
         epochs = 3
 
@@ -93,6 +95,10 @@ class TestLTrainer(TestCase):
         # Ensure all recorded losses are finite.
         for loss in training_losses + validation_losses:
             self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
+
+        # Each epoch saves a latest checkpoint.
+        # A best checkpoint is saved whenever validation loss improves.
+        self.assertGreaterEqual(mock_save.call_count, epochs)
 
     def test_empty_loaders(self) -> None:
         """Verify that empty DataLoaders raise an appropriate error."""

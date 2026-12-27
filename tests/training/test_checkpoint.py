@@ -35,6 +35,7 @@ class TestCheckpoint(TestCase):
         self.epoch = 3
         self.training_losses = [1.25, 0.85, 0.62]
         self.validation_losses = [1.30, 0.91, 0.70]
+        self.best_validation_loss = 0.70
 
     def _initialize_optimizer(self) -> None:
         """Populate optimizer state with a single training step."""
@@ -54,6 +55,7 @@ class TestCheckpoint(TestCase):
         Checkpoint.save(
             self.name, self.model, self.optimizer,
             self.epoch, self.training_losses, self.validation_losses,
+            self.best_validation_loss
         )
 
         checkpoint_path = self.checkpoints_path / f"{self.name}.pt"
@@ -74,12 +76,13 @@ class TestCheckpoint(TestCase):
         Checkpoint.save(
             self.name, self.model, self.optimizer,
             self.epoch, self.training_losses, self.validation_losses,
+            self.best_validation_loss
         )
 
         restored_model = nn.Linear(4, 2)
         restored_optimizer = AdamW(restored_model.parameters())
 
-        epoch, training_losses, validation_losses = Checkpoint.load(
+        epoch, training_losses, validation_losses, best_validation_loss = Checkpoint.load(
             self.name, restored_model,
             restored_optimizer, torch.device("cpu"),
         )
@@ -88,6 +91,7 @@ class TestCheckpoint(TestCase):
         self.assertEqual(epoch, self.epoch)
         self.assertEqual(training_losses, self.training_losses)
         self.assertEqual(validation_losses, self.validation_losses)
+        self.assertEqual(best_validation_loss, self.best_validation_loss)
 
         # Verify that model parameters were restored.
         for original, restored in zip(self.model.parameters(), restored_model.parameters()):

@@ -159,15 +159,15 @@ class TestDatasetBuilder(TestCase):
             games.append(game)
 
         with TemporaryDirectory() as temp_dir:
-            tensor_path = Path(temp_dir)
+            tensors_path = Path(temp_dir)
 
             with (
-                patch.object(builder, "TENSOR_PATH", tensor_path),
+                patch.object(builder, "TENSORS_PATH", tensors_path),
                 patch.object(builder, "MAX_CHUNK_SIZE", 2),
             ):
                 LDatasetBuilder("training").write_games(games)
 
-            chunk_paths = sorted(tensor_path.glob("*.pt"))
+            chunk_paths = sorted(tensors_path.glob("*.pt"))
 
             self.assertEqual(len(chunk_paths), 2)
             self.assertEqual(chunk_paths[0].name, "training-0000000000000000.pt")
@@ -179,7 +179,7 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(len(first_chunk), 2)
             self.assertEqual(len(second_chunk), 1)
 
-            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8") as file:
                 metadata = json.load(file)
 
             self.assertEqual(metadata["training"]["total_examples"], 3)
@@ -191,15 +191,15 @@ class TestDatasetBuilder(TestCase):
         """Test writing metadata without creating chunks when no games are provided."""
 
         with TemporaryDirectory() as temp_dir:
-            tensor_path = Path(temp_dir)
+            tensors_path = Path(temp_dir)
 
-            with patch.object(builder, "TENSOR_PATH", tensor_path):
+            with patch.object(builder, "TENSORS_PATH", tensors_path):
                 LDatasetBuilder("training").write_games([])
 
-            self.assertTrue(tensor_path.is_dir())
-            self.assertEqual(list(tensor_path.glob("*.pt")), [])
+            self.assertTrue(tensors_path.is_dir())
+            self.assertEqual(list(tensors_path.glob("*.pt")), [])
 
-            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8") as file:
                 metadata = json.load(file)
 
             self.assertEqual(metadata["training"]["total_examples"], 0)
@@ -209,7 +209,7 @@ class TestDatasetBuilder(TestCase):
         """Test updating one split without overwriting another split's metadata."""
 
         with TemporaryDirectory() as temp_dir:
-            tensor_path = Path(temp_dir)
+            tensors_path = Path(temp_dir)
 
             existing_metadata = {
                 "validation": {
@@ -217,15 +217,15 @@ class TestDatasetBuilder(TestCase):
                     "chunks": [{"file": "validation-0000000000000000.pt", "examples": 10}],
                 }
             }
-            (tensor_path / "metadata.json").write_text(
+            (tensors_path / "metadata.json").write_text(
                 json.dumps(existing_metadata),
                 encoding="utf-8",
             )
 
-            with patch.object(builder, "TENSOR_PATH", tensor_path):
+            with patch.object(builder, "TENSORS_PATH", tensors_path):
                 LDatasetBuilder("training").write_games([])
 
-            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8") as file:
                 metadata = json.load(file)
 
             self.assertEqual(metadata["validation"], existing_metadata["validation"])
@@ -236,17 +236,17 @@ class TestDatasetBuilder(TestCase):
 
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
-            tensor_path = Path(temp_dir) / "tensors"
+            tensors_path = Path(temp_dir) / "tensors"
             pgn_path.write_text(TEST_PGN_DATA_1, encoding="utf-8")
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
-                patch.object(builder, "TENSOR_PATH", tensor_path),
+                patch.object(builder, "TENSORS_PATH", tensors_path),
             ):
                 LDatasetBuilder.build(validation_ratio=0.5)
 
-            training_files = sorted(tensor_path.glob("training-*.pt"))
-            validation_files = sorted(tensor_path.glob("validation-*.pt"))
+            training_files = sorted(tensors_path.glob("training-*.pt"))
+            validation_files = sorted(tensors_path.glob("validation-*.pt"))
 
             self.assertEqual(len(training_files), 1)
             self.assertEqual(len(validation_files), 1)
@@ -256,7 +256,7 @@ class TestDatasetBuilder(TestCase):
 
             self.assertEqual(len(training) + len(validation), 3)
 
-            with (tensor_path / "metadata.json").open("r", encoding="utf-8") as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8") as file:
                 metadata = json.load(file)
 
             self.assertEqual(metadata["training"]["total_examples"], len(training))
@@ -267,35 +267,35 @@ class TestDatasetBuilder(TestCase):
 
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
-            tensor_path = Path(temp_dir) / "tensors"
+            tensors_path = Path(temp_dir) / "tensors"
             pgn_path.write_text(TEST_PGN_DATA_1, encoding="utf-8")
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
-                patch.object(builder, "TENSOR_PATH", tensor_path),
+                patch.object(builder, "TENSORS_PATH", tensors_path),
             ):
                 LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
                 first_training = torch.load(
-                    min(tensor_path.glob("training-*.pt")),
+                    min(tensors_path.glob("training-*.pt")),
                     weights_only=True,
                 )
                 first_validation = torch.load(
-                    min(tensor_path.glob("validation-*.pt")),
+                    min(tensors_path.glob("validation-*.pt")),
                     weights_only=True,
                 )
 
-                for path in tensor_path.glob("*.pt"):
+                for path in tensors_path.glob("*.pt"):
                     path.unlink()
 
                 LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
                 second_training = torch.load(
-                    min(tensor_path.glob("training-*.pt")),
+                    min(tensors_path.glob("training-*.pt")),
                     weights_only=True,
                 )
                 second_validation = torch.load(
-                    min(tensor_path.glob("validation-*.pt")),
+                    min(tensors_path.glob("validation-*.pt")),
                     weights_only=True,
                 )
 
@@ -313,12 +313,12 @@ class TestDatasetBuilder(TestCase):
 
         with TemporaryDirectory() as temp_dir:
             pgn_path = Path(temp_dir) / "games.pgn"
-            tensor_path = Path(temp_dir) / "tensors"
+            tensors_path = Path(temp_dir) / "tensors"
             pgn_path.write_text("", encoding="utf-8")
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
-                patch.object(builder, "TENSOR_PATH", tensor_path),
+                patch.object(builder, "TENSORS_PATH", tensors_path),
                 self.assertRaises(ValueError)
             ):
                 LDatasetBuilder.build()

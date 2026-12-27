@@ -22,12 +22,36 @@ class LTrainer:
 
         self.model.to(self.device)
 
-    def train(self, epochs: int) -> tuple[list[float], list[float]]:
-        training_losses = []
-        validation_losses = []
-        best_validation_loss = float("inf")
+    def train(
+        self,
+        epochs: int,
+        starting_epoch: int = 0,
+        training_losses: list[float] | None = None,
+        validation_losses: list[float] | None = None,
+        best_validation_loss: float = float("inf")
+    ) -> tuple[list[float], list[float]]:
+        """
+        Train the model for the specified number of epochs.
 
-        for epoch in range(epochs):
+        Resumes from the provided starting epoch and loss histories when available.
+        Saves the latest checkpoint after every epoch and updates the best checkpoint
+        whenever the validation loss improves.
+
+        Args:
+            epochs: Number of additional epochs to train.
+            starting_epoch: First epoch to execute, used when resuming training.
+            training_losses: Previous training losses, if resuming.
+            validation_losses: Previous validation losses, if resuming.
+            best_validation_loss: Lowest validation loss recorded so far.
+
+        Returns:
+            A tuple containing the complete training and validation loss histories.
+        """
+
+        training_losses = training_losses if training_losses is not None else []
+        validation_losses = validation_losses if validation_losses is not None else []
+
+        for epoch in range(starting_epoch, starting_epoch + epochs):
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
@@ -35,16 +59,18 @@ class LTrainer:
             validation_losses.append(validation_loss)
 
             Checkpoint.save(
-                f"latest", self.model, self.optimizer,
-                epoch, training_losses, validation_losses
+                "latest", self.model, self.optimizer,
+                epoch, training_losses, validation_losses,
+                best_validation_loss
             )
 
             if validation_loss < best_validation_loss:
                 best_validation_loss = validation_loss
 
                 Checkpoint.save(
-                    f"best", self.model, self.optimizer,
-                    epoch, training_losses, validation_losses
+                    "best", self.model, self.optimizer,
+                    epoch, training_losses, validation_losses,
+                    best_validation_loss
                 )
 
         return training_losses, validation_losses

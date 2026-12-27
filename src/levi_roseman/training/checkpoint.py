@@ -4,6 +4,7 @@ import torch
 from torch import nn
 from torch.optim import Optimizer
 
+# Directory where checkpoints are stored.
 CHECKPOINTS_PATH = Path("data/checkpoints")
 
 
@@ -15,7 +16,8 @@ class Checkpoint:
         optimizer: Optimizer,
         epoch: int,
         training_losses: list[float],
-        validation_losses: list[float]
+        validation_losses: list[float],
+        best_validation_loss: float
     ) -> None:
         """Save the current model and training state."""
 
@@ -24,7 +26,8 @@ class Checkpoint:
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "training_losses": training_losses,
-            "validation_losses": validation_losses
+            "validation_losses": validation_losses,
+            "best_validation_loss": best_validation_loss
         }
 
         checkpoint_path = CHECKPOINTS_PATH / f"{name}.pt"
@@ -38,7 +41,7 @@ class Checkpoint:
         model: nn.Module,
         optimizer: Optimizer,
         device: torch.device
-    ) -> tuple[int, list[float], list[float]]:
+    ) -> tuple[int, list[float], list[float], float]:
         """Restore the model, optimizer, and training history from a checkpoint."""
 
         checkpoint = torch.load(
@@ -53,5 +56,6 @@ class Checkpoint:
         return (
             checkpoint["epoch"],
             checkpoint["training_losses"],
-            checkpoint["validation_losses"]
+            checkpoint["validation_losses"],
+            checkpoint["best_validation_loss"]
         )

@@ -6,7 +6,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from levi_roseman.training.builder import TENSOR_PATH, LTrainingExample
+from levi_roseman.training.builder import TENSORS_PATH, LTrainingExample
 
 # Maximum number of chunks to keep in memory.
 MAX_CACHE_SIZE = 4
@@ -40,7 +40,7 @@ class LDataset(Dataset):
     def _load_metadata(self) -> None:
         """Load dataset metadata and calculate cumulative chunk sizes."""
 
-        metadata_path = TENSOR_PATH / "metadata.json"
+        metadata_path = TENSORS_PATH / "metadata.json"
 
         with metadata_path.open("r", encoding="utf-8") as file:
             metadata = json.load(file)[self._dataset_name]
@@ -53,7 +53,7 @@ class LDataset(Dataset):
 
         for chunk in metadata["chunks"]:
             total += chunk["examples"]
-            self._files.append(TENSOR_PATH / chunk["file"])
+            self._files.append(TENSORS_PATH / chunk["file"])
             self._cumulative_sizes.append(total)
 
     def __getitem__(self, index: int) -> LTrainingExample:
