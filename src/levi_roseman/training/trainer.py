@@ -31,13 +31,13 @@ class LTrainer:
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
+            training_losses.append(training_loss)
+            validation_losses.append(validation_loss)
+
             Checkpoint.save(
                 f"latest", self.model, self.optimizer,
                 epoch, training_losses, validation_losses
             )
-
-            training_losses.append(training_loss)
-            validation_losses.append(validation_loss)
 
             if validation_loss < best_validation_loss:
                 best_validation_loss = validation_loss
