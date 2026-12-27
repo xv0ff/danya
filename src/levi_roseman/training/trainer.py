@@ -25,7 +25,7 @@ class LTrainer:
     def train(
         self,
         epochs: int,
-        starting_epoch: int = 0,
+        last_epoch: int = -1,
         training_losses: list[float] | None = None,
         validation_losses: list[float] | None = None,
         best_validation_loss: float = float("inf")
@@ -33,13 +33,13 @@ class LTrainer:
         """
         Train the model for the specified number of epochs.
 
-        Resumes from the provided starting epoch and loss histories when available.
+        Resumes from the provided last executed epoch and loss histories when available.
         Saves the latest checkpoint after every epoch and updates the best checkpoint
         whenever the validation loss improves.
 
         Args:
             epochs: Number of additional epochs to train.
-            starting_epoch: First epoch to execute, used when resuming training.
+            last_epoch: Last epoch executed, used when resuming training.
             training_losses: Previous training losses, if resuming.
             validation_losses: Previous validation losses, if resuming.
             best_validation_loss: Lowest validation loss recorded so far.
@@ -51,7 +51,7 @@ class LTrainer:
         training_losses = training_losses if training_losses is not None else []
         validation_losses = validation_losses if validation_losses is not None else []
 
-        for epoch in range(starting_epoch, starting_epoch + epochs):
+        for epoch in range(last_epoch + 1, last_epoch + epochs + 1):
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
