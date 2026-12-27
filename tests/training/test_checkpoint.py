@@ -31,6 +31,8 @@ class TestCheckpoint(TestCase):
         self.model = nn.Linear(4, 2)
         self.optimizer = AdamW(self.model.parameters())
 
+        self.name = "epoch-3"
+        self.epoch = 3
         self.training_losses = [1.25, 0.85, 0.62]
         self.validation_losses = [1.30, 0.91, 0.70]
 
@@ -50,57 +52,52 @@ class TestCheckpoint(TestCase):
         self._initialize_optimizer()
 
         Checkpoint.save(
-            self.model,
-            self.optimizer,
-            3,
-            self.training_losses,
-            self.validation_losses,
+            self.name, self.model, self.optimizer,
+            self.epoch, self.training_losses, self.validation_losses,
         )
 
-        checkpoint_path = self.checkpoints_path / "epoch-3.pt"
+        checkpoint_path = self.checkpoints_path / f"{self.name}.pt"
 
         self.assertTrue(checkpoint_path.exists())
+
+        checkpoint = torch.load(checkpoint_path, weights_only=True)
+
+        self.assertEqual(checkpoint["epoch"], self.epoch)
+        self.assertEqual(checkpoint["training_losses"], self.training_losses)
+        self.assertEqual(checkpoint["validation_losses"], self.validation_losses)
 
     def test_load(self) -> None:
         """Restore model, optimizer, and loss histories from a checkpoint."""
 
         self._initialize_optimizer()
 
-        # Save the original model and optimizer state.
         Checkpoint.save(
-            self.model,
-            self.optimizer,
-            3,
-            self.training_losses,
-            self.validation_losses,
+            self.name, self.model, self.optimizer,
+            self.epoch, self.training_losses, self.validation_losses,
         )
 
-        # Create fresh objects to receive the saved state.
         restored_model = nn.Linear(4, 2)
         restored_optimizer = AdamW(restored_model.parameters())
 
-        training_losses, validation_losses = Checkpoint.load(
-            3,
-            restored_model,
-            restored_optimizer,
-            torch.device("cpu"),
+        epoch, training_losses, validation_losses = Checkpoint.load(
+            self.name, restored_model,
+            restored_optimizer, torch.device("cpu"),
         )
 
+        # Verify that the epoch and loss histories were restored.
+        self.assertEqual(epoch, self.epoch)
+        self.assertEqual(training_losses, self.training_losses)
+        self.assertEqual(validation_losses, self.validation_losses)
+
         # Verify that model parameters were restored.
-        for original, restored in zip(
-            self.model.parameters(),
-            restored_model.parameters(),
-        ):
+        for original, restored in zip(self.model.parameters(), restored_model.parameters()):
             torch.testing.assert_close(original, restored)
 
         # Verify that optimizer state was restored.
         original_state = self.optimizer.state_dict()
         restored_state = restored_optimizer.state_dict()
 
-        self.assertEqual(
-            original_state["param_groups"],
-            restored_state["param_groups"],
-        )
+        self.assertEqual(original_state["param_groups"], restored_state["param_groups"])
 
         for parameter_id, original_values in original_state["state"].items():
             restored_values = restored_state["state"][parameter_id]
@@ -111,28 +108,11 @@ class TestCheckpoint(TestCase):
                 else:
                     self.assertEqual(value, restored_values[key])
 
-        self.assertEqual(training_losses, self.training_losses)
-        self.assertEqual(validation_losses, self.validation_losses)
+    def test_load_missing_checkpoint(self) -> None:
+        """Raise an error when the requested checkpoint does not exist."""
 
-    def test_save_rejects_invalid_epoch(self) -> None:
-        """Reject checkpoint saves with nonpositive epoch numbers."""
-
-        with self.assertRaises(ValueError):
-            Checkpoint.save(
-                self.model,
-                self.optimizer,
-                0,
-                self.training_losses,
-                self.validation_losses,
-            )
-
-    def test_load_rejects_invalid_epoch(self) -> None:
-        """Reject checkpoint loads with nonpositive epoch numbers."""
-
-        with self.assertRaises(ValueError):
+        with self.assertRaises(FileNotFoundError):
             Checkpoint.load(
-                0,
-                self.model,
-                self.optimizer,
-                torch.device("cpu"),
+                self.name, self.model,
+                self.optimizer, torch.device("cpu"),
             )

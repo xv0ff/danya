@@ -3,6 +3,8 @@ from torch import nn
 from torch.optim import AdamW
 from torch.utils.data import DataLoader
 
+from levi_roseman.training.checkpoint import Checkpoint
+
 
 class LTrainer:
     """Manage model training and validation."""
@@ -23,13 +25,27 @@ class LTrainer:
     def train(self, epochs: int) -> tuple[list[float], list[float]]:
         training_losses = []
         validation_losses = []
+        best_validation_loss = float("inf")
 
-        for _ in range(epochs):
+        for epoch in range(epochs):
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
+            Checkpoint.save(
+                f"latest", self.model, self.optimizer,
+                epoch, training_losses, validation_losses
+            )
+
             training_losses.append(training_loss)
             validation_losses.append(validation_loss)
+
+            if validation_loss < best_validation_loss:
+                best_validation_loss = validation_loss
+
+                Checkpoint.save(
+                    f"best", self.model, self.optimizer,
+                    epoch, training_losses, validation_losses
+                )
 
         return training_losses, validation_losses
 

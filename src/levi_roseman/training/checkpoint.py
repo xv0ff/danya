@@ -10,6 +10,7 @@ CHECKPOINTS_PATH = Path("data/checkpoints")
 class Checkpoint:
     @staticmethod
     def save(
+        name: str,
         model: nn.Module,
         optimizer: Optimizer,
         epoch: int,
@@ -17,9 +18,6 @@ class Checkpoint:
         validation_losses: list[float]
     ) -> None:
         """Save the current model and training state."""
-
-        if epoch <= 0:
-            raise ValueError("epoch must be greater than zero.")
 
         checkpoint = {
             "epoch": epoch,
@@ -29,25 +27,22 @@ class Checkpoint:
             "validation_losses": validation_losses
         }
 
-        checkpoint_path = CHECKPOINTS_PATH / f"epoch-{epoch}.pt"
+        checkpoint_path = CHECKPOINTS_PATH / f"{name}.pt"
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
         torch.save(checkpoint, checkpoint_path)
 
     @staticmethod
     def load(
-        epoch: int,
+        name: str,
         model: nn.Module,
         optimizer: Optimizer,
         device: torch.device
-    ) -> tuple[list[float], list[float]]:
+    ) -> tuple[int, list[float], list[float]]:
         """Restore the model, optimizer, and training history from a checkpoint."""
 
-        if epoch <= 0:
-            raise ValueError("epoch must be greater than zero.")
-
         checkpoint = torch.load(
-            CHECKPOINTS_PATH / f"epoch-{epoch}.pt",
+            CHECKPOINTS_PATH / f"{name}.pt",
             map_location=device,
             weights_only=True,
         )
@@ -55,4 +50,8 @@ class Checkpoint:
         model.load_state_dict(checkpoint["model_state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
 
-        return checkpoint["training_losses"], checkpoint["validation_losses"]
+        return (
+            checkpoint["epoch"],
+            checkpoint["training_losses"],
+            checkpoint["validation_losses"]
+        )
