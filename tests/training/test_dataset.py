@@ -30,11 +30,7 @@ class TestDataset(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tensors_path = Path(self.temp_dir.name)
 
-        self.patch_tensors_path = patch.object(
-            dataset_module,
-            "TENSORS_PATH",
-            self.tensors_path,
-        )
+        self.patch_tensors_path = patch.object(dataset_module, "TENSORS_PATH", self.tensors_path)
         self.patch_tensors_path.start()
 
         self._write_chunk("training-0000000000000000.pt", [10, 20])
