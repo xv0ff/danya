@@ -85,7 +85,8 @@ class LDataset(Dataset):
             self._cache[chunk_index] = torch.load(
                 self._files[chunk_index],
                 map_location="cpu",
-                weights_only=True
+                weights_only=True,
+                mmap=True,
             )
 
             if len(self._cache) > MAX_CACHE_SIZE:

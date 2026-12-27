@@ -1,3 +1,5 @@
+import time
+
 import torch
 from torch import nn
 from torch.optim import AdamW
@@ -30,39 +32,18 @@ class LTrainer:
         validation_losses: list[float] | None = None,
         best_validation_loss: float = float("inf")
     ) -> tuple[list[float], list[float]]:
-        """
-        Train the model for the specified number of epochs.
-
-        Resumes from the provided last executed epoch and loss histories when available.
-        Saves the latest checkpoint after every epoch and updates the best checkpoint
-        whenever the validation loss improves.
-
-        Args:
-            epochs: Number of additional epochs to train.
-            last_epoch: Last epoch executed, used when resuming training.
-            training_losses: Previous training losses, if resuming.
-            validation_losses: Previous validation losses, if resuming.
-            best_validation_loss: Lowest validation loss recorded so far.
-
-        Returns:
-            A tuple containing the complete training and validation loss histories.
-        """
 
         training_losses = training_losses if training_losses is not None else []
         validation_losses = validation_losses if validation_losses is not None else []
 
         for epoch in range(last_epoch + 1, last_epoch + epochs + 1):
+            print(f"\nEpoch {epoch + 1}/{last_epoch + epochs + 1}", flush=True)
+
             training_loss = self._train_epoch()
             validation_loss = self._validate_epoch()
 
             training_losses.append(training_loss)
             validation_losses.append(validation_loss)
-
-            LCheckpoint.save(
-                "latest", self.model, self.optimizer,
-                epoch, training_losses, validation_losses,
-                best_validation_loss
-            )
 
             if validation_loss < best_validation_loss:
                 best_validation_loss = validation_loss
@@ -72,6 +53,12 @@ class LTrainer:
                     epoch, training_losses, validation_losses,
                     best_validation_loss
                 )
+
+            LCheckpoint.save(
+                "latest", self.model, self.optimizer,
+                epoch, training_losses, validation_losses,
+                best_validation_loss
+            )
 
         return training_losses, validation_losses
 
@@ -84,10 +71,11 @@ class LTrainer:
         total_examples = 0
 
         for inputs, targets in self.training_loader:
-            inputs = inputs.to(self.device)
-            targets = targets.to(self.device)
+            inputs = inputs.to(self.device, non_blocking=True)
+            targets = targets.to(self.device, non_blocking=True)
 
             self.optimizer.zero_grad(set_to_none=True)
+
             outputs = self.model(inputs)
             loss = self.criterion(outputs, targets)
 
@@ -112,8 +100,8 @@ class LTrainer:
 
         with torch.inference_mode():
             for inputs, targets in self.validation_loader:
-                inputs = inputs.to(self.device)
-                targets = targets.to(self.device)
+                inputs = inputs.to(self.device, non_blocking=True)
+                targets = targets.to(self.device, non_blocking=True)
 
                 outputs = self.model(inputs)
                 loss = self.criterion(outputs, targets)
