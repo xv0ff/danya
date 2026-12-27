@@ -9,7 +9,6 @@ import torch
 import levi_roseman.training.dataset as dataset_module
 from levi_roseman.training.dataset import LDataset
 
-
 TEST_METADATA = {
     "training": {
         "total_examples": 7,

@@ -13,7 +13,6 @@ from levi_roseman.training import builder
 from levi_roseman.training.builder import LDatasetBuilder
 from levi_roseman.training.move_encoder import MoveEncoder
 
-
 TEST_PGN_DATA_1 = """\
 [Event "Game 1"]
 [White "gothamchess"]
