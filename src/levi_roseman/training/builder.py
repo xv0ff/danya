@@ -1,8 +1,10 @@
+
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from random import Random
 
+import chess
 import chess.pgn
 import torch
 
@@ -15,28 +17,27 @@ MAX_CHUNK_SIZE = 100_000
 # Directory where serialized position tensors and move labels are stored.
 TENSORS_PATH = Path("data/tensors")
 
-# Maps each piece symbol to its corresponding tensor layer.
-# Uppercase symbols represent white pieces; lowercase symbols represent black pieces.
+# Maps each piece type and color to its corresponding tensor layer.
 PIECE_LAYER_MAP = {
-    "P": 0,
-    "N": 1,
-    "B": 2,
-    "R": 3,
-    "Q": 4,
-    "K": 5,
-    "p": 6,
-    "n": 7,
-    "b": 8,
-    "r": 9,
-    "q": 10,
-    "k": 11
+    (chess.PAWN, chess.WHITE): 0,
+    (chess.KNIGHT, chess.WHITE): 1,
+    (chess.BISHOP, chess.WHITE): 2,
+    (chess.ROOK, chess.WHITE): 3,
+    (chess.QUEEN, chess.WHITE): 4,
+    (chess.KING, chess.WHITE): 5,
+    (chess.PAWN, chess.BLACK): 6,
+    (chess.KNIGHT, chess.BLACK): 7,
+    (chess.BISHOP, chess.BLACK): 8,
+    (chess.ROOK, chess.BLACK): 9,
+    (chess.QUEEN, chess.BLACK): 10,
+    (chess.KING, chess.BLACK): 11,
 }
 
 # A training example consists of a board position and its encoded move label.
 type LTrainingExample = tuple[torch.Tensor, int]
 
-# A training dataset is a collection of training examples.
-type LTrainingDataset = list[LTrainingExample]
+# A training chunk consists of board tensors and corresponding move labels.
+type LTrainingChunk = tuple[torch.Tensor, torch.Tensor]
 
 
 class LDatasetBuilder:
@@ -47,7 +48,12 @@ class LDatasetBuilder:
 
         self._dataset_name = dataset_name
         self._batch = 0
-        self._chunks: LTrainingDataset = []
+        self._count = 0
+
+        # Allocate chunk storage lazily when the first example arrives.
+        self._boards: torch.Tensor | None = None
+        self._labels: torch.Tensor | None = None
+
         self._metadata = {"total_examples": 0, "chunks": []}
 
     @classmethod
@@ -58,34 +64,55 @@ class LDatasetBuilder:
         Args:
             validation_ratio: Fraction of games reserved for validation.
             seed: Random seed for reproducible dataset splitting.
-
-        The resulting chunks are saved to TENSORS_PATH.
         """
 
         if not 0 < validation_ratio < 1:
             raise ValueError("Validation ratio must be between 0 and 1 exclusive.")
 
-        games = []
+        TENSORS_PATH.mkdir(parents=True, exist_ok=True)
+
+        # Count games without retaining their parsed objects.
+        game_count = 0
 
         with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
-            while game := chess.pgn.read_game(pgn_file):
-                games.append(game)
+            while chess.pgn.read_game(pgn_file) is not None:
+                game_count += 1
 
-        if len(games) < 2:
+        if game_count < 2:
             raise ValueError("Must have at least 2 games.")
 
-        Random(seed).shuffle(games)
+        # Shuffle game indices to preserve reproducible game-level splitting.
+        indices = list(range(game_count))
+        Random(seed).shuffle(indices)
 
-        split_index = int(len(games) * (1 - validation_ratio))
-        training_games = games[:split_index]
-        validation_games = games[split_index:]
+        split_index = int(game_count * (1 - validation_ratio))
+        training_indices = set(indices[:split_index])
 
-        cls("training").write_games(training_games)
-        cls("validation").write_games(validation_games)
+        training_builder = cls("training")
+        validation_builder = cls("validation")
+
+        # Parse games again and immediately send each to its assigned split.
+        with PGN_PATH.open("r", encoding="utf-8") as pgn_file:
+            for index in range(game_count):
+                game = chess.pgn.read_game(pgn_file)
+
+                if game is None:
+                    raise ValueError("Unexpected end of PGN file.")
+
+                builder = (
+                    training_builder
+                    if index in training_indices
+                    else validation_builder
+                )
+
+                builder._write_game(game)
+
+        training_builder._finish()
+        validation_builder._finish()
 
     def write_games(self, games: Iterable[chess.pgn.Game]) -> None:
         """
-        Convert PGN games into training examples and save them in chunks.
+        Convert games into training examples and save them in chunks.
 
         Args:
             games: PGN games to parse.
@@ -94,40 +121,66 @@ class LDatasetBuilder:
         TENSORS_PATH.mkdir(parents=True, exist_ok=True)
 
         for game in games:
-            examples = self._parse_game(game)
-            offset = 0
+            self._write_game(game)
 
-            while offset < len(examples):
-                available = MAX_CHUNK_SIZE - len(self._chunks)
-                chunk = examples[offset:offset + available]
+        self._finish()
 
-                self._chunks.extend(chunk)
-                offset += len(chunk)
+    def _write_game(self, game: chess.pgn.Game) -> None:
+        """Convert one game into examples and append them to chunk storage."""
 
-                if len(self._chunks) == MAX_CHUNK_SIZE:
-                    self._flush_chunk()
+        for board, move_id in self._parse_game(game):
+            if self._boards is None:
+                self._boards = torch.empty((MAX_CHUNK_SIZE, 19, 8, 8), dtype=torch.float32)
+                self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
 
-        if self._chunks:
-            self._flush_chunk()
+            self._encode_board(board, self._boards[self._count])
+            self._labels[self._count] = move_id
+            self._count += 1
 
-        self._write_metadata()
+            if self._count == MAX_CHUNK_SIZE:
+                self._flush_chunk()
 
     def _flush_chunk(self) -> None:
         """Serialize the current chunk and update its metadata."""
 
+        if self._count == 0:
+            return
+
+        assert self._boards is not None
+        assert self._labels is not None
+
         filename = f"{self._dataset_name}-{self._batch:016d}.pt"
-        torch.save(self._chunks, TENSORS_PATH / filename)
+        filepath = TENSORS_PATH / filename
 
-        example_count = len(self._chunks)
-        self._metadata["total_examples"] += example_count
-        self._metadata["chunks"].append({"file": filename, "examples": example_count})
+        # Clone partial chunks so their files don't contain unused storage.
+        if self._count == MAX_CHUNK_SIZE:
+            boards = self._boards
+            labels = self._labels
+        else:
+            boards = self._boards[:self._count].clone()
+            labels = self._labels[:self._count].clone()
 
-        self._chunks.clear()
+        torch.save((boards, labels), filepath)
+
+        self._metadata["total_examples"] += self._count
+        self._metadata["chunks"].append({
+            "file": filename,
+            "examples": self._count,
+        })
+
+        self._count = 0
         self._batch += 1
+
+    def _finish(self) -> None:
+        """Flush remaining examples and write dataset metadata."""
+
+        self._flush_chunk()
+        self._write_metadata()
 
     def _write_metadata(self) -> None:
         """Update the metadata file with information about this dataset split."""
 
+        TENSORS_PATH.mkdir(parents=True, exist_ok=True)
         metadata_path = TENSORS_PATH / "metadata.json"
 
         if metadata_path.exists():
@@ -142,70 +195,70 @@ class LDatasetBuilder:
             json.dump(metadata, file, indent=4)
 
     @staticmethod
-    def _parse_game(game: chess.pgn.Game) -> LTrainingDataset:
+    def _parse_game(game: chess.pgn.Game) -> Iterator[LTrainingExample]:
         """
-        Convert a game's mainline moves into board tensors and encoded move labels.
+        Yield board positions and encoded moves from a game's mainline.
 
-        Each training example contains:
-            - An 19x8x8 float tensor representing the board position.
-            - An integer representing the encoded target move.
-            - A float representing the normalized halfmove clock.
-
-        Tensor planes:
-            0-11: Piece placement, one plane per piece type and color.
-            12: Side to move.
-            13-16: Castling rights (White kingside, White queenside,
-                Black kingside, Black queenside).
-            17: Halfmove clock
-            18: En passant target square.
-
-        Only positions where Levi is the side to move are included.
+        Only positions where GothamChess is the side to move are included.
 
         Args:
             game: PGN game to convert.
 
-        Returns:
-            A list of training examples containing the board tensor,
-            encoded move label, and normalized halfmove clock.
+        Yields:
+            Board tensors and their corresponding encoded move labels.
         """
 
         board = game.board()
-        examples: LTrainingDataset = []
 
-        if game.headers["White"].lower() == "gothamchess":
+        white = game.headers.get("White", "").lower()
+        black = game.headers.get("Black", "").lower()
+
+        if white == "gothamchess":
             player_color = chess.WHITE
-        elif game.headers["Black"].lower() == "gothamchess":
+        elif black == "gothamchess":
             player_color = chess.BLACK
         else:
             raise ValueError("Invalid PGN.")
 
         for move in game.mainline_moves():
-            if board.turn != player_color:
-                board.push(move)
-                continue
+            if board.turn == player_color:
+                move_id = MoveEncoder.encode(move, board)
+                yield board, move_id
 
-            tensor = torch.zeros((19, 8, 8), dtype=torch.float32)
-            move_id = MoveEncoder.encode(move, board)
-
-            for square, piece in board.piece_map().items():
-                y = 7 - chess.square_rank(square)
-                x = chess.square_file(square)
-                layer = PIECE_LAYER_MAP[piece.symbol()]
-                tensor[layer, y, x] = 1
-
-            tensor[12].fill_(board.turn)
-            tensor[13].fill_(board.has_kingside_castling_rights(chess.WHITE))
-            tensor[14].fill_(board.has_queenside_castling_rights(chess.WHITE))
-            tensor[15].fill_(board.has_kingside_castling_rights(chess.BLACK))
-            tensor[16].fill_(board.has_queenside_castling_rights(chess.BLACK))
-            tensor[17].fill_(min(board.halfmove_clock, 100) / 100)
-
-            if board.ep_square is not None:
-                ep_y = 7 - chess.square_rank(board.ep_square)
-                ep_x = chess.square_file(board.ep_square)
-                tensor[18, ep_y, ep_x] = 1
-
-            examples.append((tensor, move_id))
             board.push(move)
 
-        return examples
+    @staticmethod
+    def _encode_board(board: chess.Board, tensor: torch.Tensor) -> None:
+        """
+        Encode a chess position directly into a preallocated tensor.
+
+        Args:
+            board: Chess position to encode.
+            tensor: Destination tensor with shape (19, 8, 8).
+        """
+
+        tensor.zero_()
+
+        # Encode piece placement using bitboards.
+        for piece_type in chess.PIECE_TYPES:
+            for color in chess.COLORS:
+                layer = PIECE_LAYER_MAP[(piece_type, color)]
+
+                for square in board.pieces(piece_type, color):
+                    y = 7 - chess.square_rank(square)
+                    x = chess.square_file(square)
+                    tensor[layer, y, x] = 1
+
+        # Encode turn, castling rights, and halfmove clock.
+        tensor[12].fill_(board.turn)
+        tensor[13].fill_(board.has_kingside_castling_rights(chess.WHITE))
+        tensor[14].fill_(board.has_queenside_castling_rights(chess.WHITE))
+        tensor[15].fill_(board.has_kingside_castling_rights(chess.BLACK))
+        tensor[16].fill_(board.has_queenside_castling_rights(chess.BLACK))
+        tensor[17].fill_(min(board.halfmove_clock, 100) / 100)
+
+        # Encode the en passant target square.
+        if board.ep_square is not None:
+            y = 7 - chess.square_rank(board.ep_square)
+            x = chess.square_file(board.ep_square)
+            tensor[18, y, x] = 1
