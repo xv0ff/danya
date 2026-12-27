@@ -9,6 +9,7 @@ import torch
 import levi_roseman.training.dataset as dataset_module
 from levi_roseman.training.dataset import LDataset
 
+
 TEST_METADATA = {
     "training": {
         "total_examples": 7,
@@ -17,18 +18,24 @@ TEST_METADATA = {
             {"file": "training-0000000000000001.pt", "examples": 1},
             {"file": "training-0000000000000002.pt", "examples": 2},
             {"file": "training-0000000000000003.pt", "examples": 1},
-            {"file": "training-0000000000000004.pt", "examples": 1}
+            {"file": "training-0000000000000004.pt", "examples": 1},
         ],
     }
 }
 
 
 class TestDataset(unittest.TestCase):
+    """Tests for the LDataset class."""
+
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tensors_path = Path(self.temp_dir.name)
 
-        self.patch_tensors_path = patch.object(dataset_module, "TENSORS_PATH", self.tensors_path)
+        self.patch_tensors_path = patch.object(
+            dataset_module,
+            "TENSORS_PATH",
+            self.tensors_path,
+        )
         self.patch_tensors_path.start()
 
         self._write_chunk("training-0000000000000000.pt", [10, 20])
@@ -45,47 +52,71 @@ class TestDataset(unittest.TestCase):
 
     @staticmethod
     def _write_chunk(filename: str, values: list[int]) -> None:
-        examples = [(torch.tensor([value]), value, 0.5) for value in values]
-        torch.save(examples, dataset_module.TENSORS_PATH / filename)
+        """Write a serialized chunk containing boards and labels."""
+
+        boards = torch.tensor(
+            [[[value]] for value in values],
+            dtype=torch.float32,
+        )
+        labels = torch.tensor(values, dtype=torch.long)
+
+        torch.save(
+            (boards, labels),
+            dataset_module.TENSORS_PATH / filename,
+        )
 
     def _write_metadata(self, metadata: dict) -> None:
-        with (self.tensors_path / "metadata.json").open("w", encoding="utf-8") as file:
+        """Write test dataset metadata."""
+
+        with (self.tensors_path / "metadata.json").open(
+            "w",
+            encoding="utf-8",
+        ) as file:
             json.dump(metadata, file)
 
     def test_len(self) -> None:
         """Test that the dataset reports the total number of examples."""
 
         dataset = LDataset("training")
+
         self.assertEqual(len(dataset), 7)
 
     def test_getitem_first_chunk(self) -> None:
-        """Test retrieving examples from the first chunk."""
+        """Test retrieving an example from the first chunk."""
 
         dataset = LDataset("training")
-        example = dataset[0]
-        self.assertEqual(example[1], 10)
-        self.assertEqual(example[2], 0.5)
+
+        board, label = dataset[0]
+
+        self.assertEqual(board.item(), 10)
+        self.assertEqual(label.item(), 10)
 
     def test_getitem_chunk_boundary(self) -> None:
         """Test retrieving examples across chunk boundaries."""
 
         dataset = LDataset("training")
-        self.assertEqual(dataset[1][1], 20)
-        self.assertEqual(dataset[2][1], 30)
-        self.assertEqual(dataset[3][1], 40)
+
+        self.assertEqual(dataset[1][1].item(), 20)
+        self.assertEqual(dataset[2][1].item(), 30)
+        self.assertEqual(dataset[3][1].item(), 40)
 
     def test_getitem_last_example(self) -> None:
         """Test retrieving the final example in the dataset."""
 
         dataset = LDataset("training")
-        self.assertEqual(dataset[6][1], 80)
+
+        self.assertEqual(dataset[6][1].item(), 80)
 
     def test_chunk_is_cached(self) -> None:
         """Test that accessing the same chunk does not load it twice."""
 
         dataset = LDataset("training")
 
-        with patch.object(dataset_module.torch, "load", wraps=torch.load) as mock_load:
+        with patch.object(
+            dataset_module.torch,
+            "load",
+            wraps=torch.load,
+        ) as mock_load:
             dataset[0]
             dataset[1]
 
@@ -93,6 +124,7 @@ class TestDataset(unittest.TestCase):
 
     def test_cache_lru_eviction(self) -> None:
         """Test that the least recently used chunk is evicted."""
+
         dataset = LDataset("training")
 
         # Fill the cache with chunks 0–3.
@@ -109,3 +141,34 @@ class TestDataset(unittest.TestCase):
 
         self.assertEqual(list(dataset._cache.keys()), [2, 3, 0, 4])
         self.assertNotIn(1, dataset._cache)
+
+    def test_negative_index(self) -> None:
+        """Test retrieving examples using negative indices."""
+
+        dataset = LDataset("training")
+
+        self.assertEqual(dataset[-1][1].item(), 80)
+
+    def test_index_out_of_range(self) -> None:
+        """Test that invalid indices raise IndexError."""
+
+        dataset = LDataset("training")
+
+        with self.assertRaises(IndexError):
+            dataset[7]
+
+        with self.assertRaises(IndexError):
+            dataset[-8]
+
+    def test_inconsistent_metadata(self) -> None:
+        """Test that inconsistent metadata raises ValueError."""
+
+        self._write_metadata({
+            "training": {
+                "total_examples": 8,
+                "chunks": TEST_METADATA["training"]["chunks"],
+            }
+        })
+
+        with self.assertRaises(ValueError):
+            LDataset("training")

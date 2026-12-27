@@ -1,3 +1,4 @@
+
 import json
 from bisect import bisect_right
 from collections import OrderedDict
@@ -6,7 +7,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from levi_roseman.training.builder import TENSORS_PATH, LTrainingExample
+from levi_roseman.training.builder import TENSORS_PATH, LTrainingChunk, LTrainingExample
 
 # Maximum number of chunks to keep in memory.
 MAX_CACHE_SIZE = 4
@@ -19,9 +20,6 @@ class LDataset(Dataset):
     Uses metadata to map global dataset indices to individual chunk files.
     Chunks are loaded on demand and stored in an LRU cache to avoid
     repeatedly reading the same files from disk.
-
-    Each example consists of a board tensor, an encoded move ID, and a
-    normalized halfmove clock.
     """
 
     def __init__(self, dataset_name: str):
@@ -34,7 +32,7 @@ class LDataset(Dataset):
         """
 
         self._dataset_name = dataset_name
-        self._cache: OrderedDict[int, list[LTrainingExample]] = OrderedDict()
+        self._cache: OrderedDict[int, LTrainingChunk] = OrderedDict()
         self._load_metadata()
 
     def _load_metadata(self) -> None:
@@ -56,35 +54,46 @@ class LDataset(Dataset):
             self._files.append(TENSORS_PATH / chunk["file"])
             self._cumulative_sizes.append(total)
 
+        if total != self._total_examples:
+            raise ValueError("Dataset metadata contains inconsistent example counts.")
+
     def __getitem__(self, index: int) -> LTrainingExample:
         """
         Retrieve a training example by its global dataset index.
-
-        Finds the corresponding chunk, loads it if it is not cached,
-        and returns the example at the chunk's local index.
 
         Args:
             index: Index of the example in the complete dataset.
 
         Returns:
-            A tuple containing the board tensor, encoded move ID, and
-            normalized halfmove clock.
+            A board tensor and its encoded move ID.
         """
 
+        if index < 0:
+            index += self._total_examples
+
+        if index < 0 or index >= self._total_examples:
+            raise IndexError("Dataset index out of range.")
+
         chunk_index = bisect_right(self._cumulative_sizes, index)
-        prev_size = self._cumulative_sizes[chunk_index - 1] if chunk_index > 0 else 0
-        local_index = index - prev_size
+        previous_size = self._cumulative_sizes[chunk_index - 1] if chunk_index > 0 else 0
+
+        local_index = index - previous_size
 
         if chunk_index in self._cache:
             self._cache.move_to_end(chunk_index)
         else:
-            chunk = torch.load(self._files[chunk_index], weights_only=True)
-            self._cache[chunk_index] = chunk
+            self._cache[chunk_index] = torch.load(
+                self._files[chunk_index],
+                map_location="cpu",
+                weights_only=True
+            )
 
             if len(self._cache) > MAX_CACHE_SIZE:
                 self._cache.popitem(last=False)
 
-        return self._cache[chunk_index][local_index]
+        boards, labels = self._cache[chunk_index]
+
+        return boards[local_index], labels[local_index]
 
     def __len__(self) -> int:
         """Return the total number of examples in the dataset."""
