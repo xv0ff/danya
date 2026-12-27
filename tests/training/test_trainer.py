@@ -80,7 +80,7 @@ class TestLTrainer(TestCase):
         self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
         self.assertGreaterEqual(loss, 0.0)
 
-    @patch("levi_roseman.training.trainer.Checkpoint.save")
+    @patch("levi_roseman.training.trainer.LCheckpoint.save")
     def test_train(self, mock_save) -> None:
         """Verify that training returns losses and saves checkpoints each epoch."""
 

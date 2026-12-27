@@ -7,7 +7,7 @@ import torch
 from torch import nn
 from torch.optim import AdamW
 
-from levi_roseman.training.checkpoint import Checkpoint
+from levi_roseman.training.checkpoint import LCheckpoint
 
 
 class TestCheckpoint(TestCase):
@@ -52,7 +52,7 @@ class TestCheckpoint(TestCase):
 
         self._initialize_optimizer()
 
-        Checkpoint.save(
+        LCheckpoint.save(
             self.name, self.model, self.optimizer,
             self.epoch, self.training_losses, self.validation_losses,
             self.best_validation_loss
@@ -73,7 +73,7 @@ class TestCheckpoint(TestCase):
 
         self._initialize_optimizer()
 
-        Checkpoint.save(
+        LCheckpoint.save(
             self.name, self.model, self.optimizer,
             self.epoch, self.training_losses, self.validation_losses,
             self.best_validation_loss
@@ -82,7 +82,7 @@ class TestCheckpoint(TestCase):
         restored_model = nn.Linear(4, 2)
         restored_optimizer = AdamW(restored_model.parameters())
 
-        epoch, training_losses, validation_losses, best_validation_loss = Checkpoint.load(
+        epoch, training_losses, validation_losses, best_validation_loss = LCheckpoint.load(
             self.name, restored_model,
             restored_optimizer, torch.device("cpu"),
         )
@@ -116,7 +116,7 @@ class TestCheckpoint(TestCase):
         """Raise an error when the requested checkpoint does not exist."""
 
         with self.assertRaises(FileNotFoundError):
-            Checkpoint.load(
+            LCheckpoint.load(
                 self.name, self.model,
                 self.optimizer, torch.device("cpu"),
             )

@@ -3,7 +3,7 @@ from torch import nn
 from torch.optim import AdamW
 from torch.utils.data import DataLoader
 
-from levi_roseman.training.checkpoint import Checkpoint
+from levi_roseman.training.checkpoint import LCheckpoint
 
 
 class LTrainer:
@@ -58,7 +58,7 @@ class LTrainer:
             training_losses.append(training_loss)
             validation_losses.append(validation_loss)
 
-            Checkpoint.save(
+            LCheckpoint.save(
                 "latest", self.model, self.optimizer,
                 epoch, training_losses, validation_losses,
                 best_validation_loss
@@ -67,7 +67,7 @@ class LTrainer:
             if validation_loss < best_validation_loss:
                 best_validation_loss = validation_loss
 
-                Checkpoint.save(
+                LCheckpoint.save(
                     "best", self.model, self.optimizer,
                     epoch, training_losses, validation_losses,
                     best_validation_loss

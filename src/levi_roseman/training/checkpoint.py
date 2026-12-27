@@ -8,7 +8,7 @@ from torch.optim import Optimizer
 CHECKPOINTS_PATH = Path("data/checkpoints")
 
 
-class Checkpoint:
+class LCheckpoint:
     @staticmethod
     def save(
         name: str,
