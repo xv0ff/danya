@@ -23,11 +23,12 @@ class TestLDataLoader(TestCase):
     def test_init(self) -> None:
         """Initialize a DataLoader with the specified configuration."""
 
-        loader = LDataLoader(self.dataset, batch_size=4, shuffle=True)
+        loader = LDataLoader(self.dataset, 4, True, True)
 
         self.assertIs(loader.dataset, self.dataset)
         self.assertEqual(loader.batch_size, 4)
         self.assertIsInstance(loader.sampler, RandomSampler)
+        self.assertTrue(loader.pin_memory)
 
     def test_init_defaults(self) -> None:
         """Initialize a DataLoader using its default configuration."""
@@ -37,6 +38,7 @@ class TestLDataLoader(TestCase):
         self.assertIs(loader.dataset, self.dataset)
         self.assertEqual(loader.batch_size, 64)
         self.assertIsInstance(loader.sampler, SequentialSampler)
+        self.assertFalse(loader.pin_memory)
 
     def test_create(self) -> None:
         """Create training and validation DataLoaders."""
@@ -48,7 +50,7 @@ class TestLDataLoader(TestCase):
             "levi_roseman.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ) as mock_dataset:
-            training_loader, validation_loader = LDataLoader.create(batch_size=4)
+            training_loader, validation_loader = LDataLoader.create(4)
 
         self.assertIs(training_loader.dataset, training_dataset)
         self.assertIs(validation_loader.dataset, validation_dataset)
@@ -65,6 +67,23 @@ class TestLDataLoader(TestCase):
         ])
 
         self.assertEqual(mock_dataset.call_count, 2)
+
+    @patch("levi_roseman.training.loader.torch.cuda.is_available", return_value=True)
+    def test_create_enables_pin_memory_on_cuda(self, mock_cuda_available) -> None:
+        """Enable pinned memory for both loaders when CUDA is available."""
+
+        training_dataset = self._create_test_dataset()
+        validation_dataset = self._create_test_dataset()
+
+        with patch(
+            "levi_roseman.training.loader.LDataset",
+            side_effect=[training_dataset, validation_dataset],
+        ):
+            training_loader, validation_loader = LDataLoader.create()
+
+        mock_cuda_available.assert_called_once()
+        self.assertTrue(training_loader.pin_memory)
+        self.assertTrue(validation_loader.pin_memory)
 
     def test_create_default_batch_size(self) -> None:
         """Create training and validation DataLoaders with the default batch size."""
@@ -84,7 +103,7 @@ class TestLDataLoader(TestCase):
     def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""
 
-        loader = LDataLoader(self.dataset, batch_size=4)
+        loader = LDataLoader(self.dataset, 4)
         boards, moves = next(iter(loader))
 
         self.assertEqual(boards.shape, (4, 19, 8, 8))
@@ -93,7 +112,7 @@ class TestLDataLoader(TestCase):
     def test_batch_contents(self) -> None:
         """Verify that batching preserves the original dataset values."""
 
-        loader = LDataLoader(self.dataset, batch_size=10, shuffle=False)
+        loader = LDataLoader(self.dataset, 10, False)
         boards, moves = next(iter(loader))
         expected_boards, expected_moves = self.dataset[:]
 
@@ -103,7 +122,7 @@ class TestLDataLoader(TestCase):
     def test_last_batch_size(self) -> None:
         """Verify that the final batch contains remaining examples."""
 
-        loader = LDataLoader(self.dataset, batch_size=4, shuffle=False)
+        loader = LDataLoader(self.dataset, 4, False)
         batches = list(loader)
 
         self.assertEqual(len(batches), 3)

@@ -112,15 +112,15 @@ class TestDataset(unittest.TestCase):
 
         dataset = LDataset("training")
 
-        with patch.object(
-            dataset_module.torch,
-            "load",
-            wraps=torch.load,
-        ) as mock_load:
+        with patch.object(dataset_module.torch, "load", wraps=torch.load) as mock_load:
             dataset[0]
             dataset[1]
 
         mock_load.assert_called_once()
+        _, kwargs = mock_load.call_args
+        self.assertTrue(kwargs["mmap"])
+        self.assertTrue(kwargs["weights_only"])
+        self.assertEqual(kwargs["map_location"], "cpu")
 
     def test_cache_lru_eviction(self) -> None:
         """Test that the least recently used chunk is evicted."""
