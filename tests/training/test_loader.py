@@ -2,13 +2,15 @@ from unittest import TestCase
 from unittest.mock import call, patch
 
 import torch
-from torch.utils.data import TensorDataset
+from torch.utils.data import TensorDataset, Sampler
 
 from levi_roseman.training.batch_sampler import LBatchSampler
 from levi_roseman.training.loader import DEFAULT_BATCH_SIZE, LDataLoader
 
 
 class TestLDataLoader(TestCase):
+    """Tests for the LDataLoader class."""
+
     def setUp(self) -> None:
         self.dataset = self._create_test_dataset()
 
@@ -26,7 +28,12 @@ class TestLDataLoader(TestCase):
     def test_init(self) -> None:
         """Initialize a DataLoader with the specified configuration."""
 
-        loader = LDataLoader(self.dataset, 4, True, True, 0)
+        loader = LDataLoader(
+            self.dataset,
+            batch_sampler=LBatchSampler(self.dataset, 4, True),
+            pin_memory=True,
+            num_workers=0
+        )
 
         self.assertIs(loader.dataset, self.dataset)
         self.assertIsInstance(loader.batch_sampler, LBatchSampler)
@@ -38,10 +45,11 @@ class TestLDataLoader(TestCase):
     def test_init_defaults(self) -> None:
         """Initialize a DataLoader using its default configuration."""
 
-        loader = LDataLoader(self.dataset, batch_size=4)
+        loader = LDataLoader(self.dataset)
 
         self.assertIs(loader.dataset, self.dataset)
-        self.assertEqual(loader.batch_size, 4)
+        self.assertIsInstance(loader.batch_sampler, Sampler)
+        self.assertEqual(loader.batch_size, 1)
         self.assertFalse(loader.pin_memory)
         self.assertEqual(loader.num_workers, 0)
         self.assertFalse(loader.persistent_workers)
