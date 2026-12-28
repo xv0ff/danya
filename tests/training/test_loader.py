@@ -4,7 +4,7 @@ from unittest.mock import call, patch
 import torch
 from torch.utils.data import RandomSampler, SequentialSampler, TensorDataset
 
-from levi_roseman.training.loader import LDataLoader
+from levi_roseman.training.loader import LDataLoader, DEFAULT_BATCH_SIZE, DEFAULT_NUM_WORKERS
 
 
 class TestLDataLoader(TestCase):
@@ -15,7 +15,7 @@ class TestLDataLoader(TestCase):
     def _create_test_dataset() -> TensorDataset:
         """Create a small dataset for testing DataLoader behavior."""
 
-        boards = torch.randn(10, 19, 8, 8)
+        boards = torch.randn(10, 67, 8, 8)
         moves = torch.randint(0, 100, (10,))
 
         return TensorDataset(boards, moves)
@@ -23,12 +23,14 @@ class TestLDataLoader(TestCase):
     def test_init(self) -> None:
         """Initialize a DataLoader with the specified configuration."""
 
-        loader = LDataLoader(self.dataset, 4, True, True)
+        loader = LDataLoader(self.dataset, 4, True, True, 0)
 
         self.assertIs(loader.dataset, self.dataset)
         self.assertEqual(loader.batch_size, 4)
         self.assertIsInstance(loader.sampler, RandomSampler)
         self.assertTrue(loader.pin_memory)
+        self.assertEqual(loader.num_workers, 0)
+        self.assertFalse(loader.persistent_workers)
 
     def test_init_defaults(self) -> None:
         """Initialize a DataLoader using its default configuration."""
@@ -36,9 +38,11 @@ class TestLDataLoader(TestCase):
         loader = LDataLoader(self.dataset)
 
         self.assertIs(loader.dataset, self.dataset)
-        self.assertEqual(loader.batch_size, 64)
+        self.assertEqual(loader.batch_size, DEFAULT_BATCH_SIZE)
         self.assertIsInstance(loader.sampler, SequentialSampler)
         self.assertFalse(loader.pin_memory)
+        self.assertEqual(loader.num_workers, DEFAULT_NUM_WORKERS)
+        self.assertTrue(loader.persistent_workers)
 
     def test_create(self) -> None:
         """Create training and validation DataLoaders."""
@@ -50,13 +54,17 @@ class TestLDataLoader(TestCase):
             "levi_roseman.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ) as mock_dataset:
-            training_loader, validation_loader = LDataLoader.create(4)
+            training_loader, validation_loader = LDataLoader.create(4, num_workers=0)
 
         self.assertIs(training_loader.dataset, training_dataset)
         self.assertIs(validation_loader.dataset, validation_dataset)
 
         self.assertEqual(training_loader.batch_size, 4)
         self.assertEqual(validation_loader.batch_size, 4)
+        self.assertEqual(training_loader.num_workers, 0)
+        self.assertEqual(validation_loader.num_workers, 0)
+        self.assertFalse(training_loader.persistent_workers)
+        self.assertFalse(validation_loader.persistent_workers)
 
         self.assertIsInstance(training_loader.sampler, RandomSampler)
         self.assertIsInstance(validation_loader.sampler, SequentialSampler)
@@ -79,7 +87,7 @@ class TestLDataLoader(TestCase):
             "levi_roseman.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
-            training_loader, validation_loader = LDataLoader.create()
+            training_loader, validation_loader = LDataLoader.create(num_workers=0)
 
         mock_cuda_available.assert_called_once()
         self.assertTrue(training_loader.pin_memory)
@@ -95,24 +103,24 @@ class TestLDataLoader(TestCase):
             "levi_roseman.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
-            training_loader, validation_loader = LDataLoader.create()
+            training_loader, validation_loader = LDataLoader.create(num_workers=0)
 
-        self.assertEqual(training_loader.batch_size, 64)
-        self.assertEqual(validation_loader.batch_size, 64)
+        self.assertEqual(training_loader.batch_size, DEFAULT_BATCH_SIZE)
+        self.assertEqual(validation_loader.batch_size, DEFAULT_BATCH_SIZE)
 
     def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""
 
-        loader = LDataLoader(self.dataset, 4)
+        loader = LDataLoader(self.dataset, 4, num_workers=0)
         boards, moves = next(iter(loader))
 
-        self.assertEqual(boards.shape, (4, 19, 8, 8))
+        self.assertEqual(boards.shape, (4, 67, 8, 8))
         self.assertEqual(moves.shape, (4,))
 
     def test_batch_contents(self) -> None:
         """Verify that batching preserves the original dataset values."""
 
-        loader = LDataLoader(self.dataset, 10, False)
+        loader = LDataLoader(self.dataset, 10, False, num_workers=0)
         boards, moves = next(iter(loader))
         expected_boards, expected_moves = self.dataset[:]
 
@@ -122,10 +130,29 @@ class TestLDataLoader(TestCase):
     def test_last_batch_size(self) -> None:
         """Verify that the final batch contains remaining examples."""
 
-        loader = LDataLoader(self.dataset, 4, False)
+        loader = LDataLoader(self.dataset, 4, False, num_workers=0)
         batches = list(loader)
 
         self.assertEqual(len(batches), 3)
         self.assertEqual(batches[0][0].shape[0], 4)
         self.assertEqual(batches[1][0].shape[0], 4)
         self.assertEqual(batches[2][0].shape[0], 2)
+
+    def test_create_workers(self) -> None:
+        """Verify that both loaders have the same worker settings."""
+
+        training_dataset = self._create_test_dataset()
+        validation_dataset = self._create_test_dataset()
+
+        with patch(
+            "levi_roseman.training.loader.LDataset",
+            side_effect=[training_dataset, validation_dataset],
+        ):
+            training_loader, validation_loader = LDataLoader.create(
+                num_workers=2,
+            )
+
+        self.assertEqual(training_loader.num_workers, 2)
+        self.assertEqual(validation_loader.num_workers, 2)
+        self.assertTrue(training_loader.persistent_workers)
+        self.assertTrue(validation_loader.persistent_workers)

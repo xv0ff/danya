@@ -17,11 +17,11 @@ class TestLTrainer(TestCase):
         # Create a small model that follows the expected input/output contract.
         self.model = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(19 * 8 * 8, 4672),
+            nn.Linear(67 * 8 * 8, 4672),
         )
 
         # Generate synthetic chess positions and corresponding move IDs.
-        inputs = torch.randn(16, 19, 8, 8)
+        inputs = torch.randn(16, 67, 8, 8)
         targets = torch.randint(0, 4672, (16,))
 
         # Create separate training and validation DataLoaders.
@@ -105,7 +105,7 @@ class TestLTrainer(TestCase):
 
         # Replace both loaders with empty datasets.
         empty_dataset = TensorDataset(
-            torch.empty(0, 19, 8, 8),
+            torch.empty(0, 67, 8, 8),
             torch.empty(0, dtype=torch.long),
         )
         empty_loader = DataLoader(empty_dataset, batch_size=4)
