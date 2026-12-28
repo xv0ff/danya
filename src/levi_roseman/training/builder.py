@@ -1,4 +1,3 @@
-
 import json
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -7,6 +6,7 @@ from random import Random
 import chess
 import chess.pgn
 import torch
+import torch.nn.functional as F
 
 from levi_roseman.ingestion.writer import PGN_PATH
 from levi_roseman.training.move_encoder import MoveEncoder
@@ -49,6 +49,10 @@ class LDatasetBuilder:
         self._dataset_name = dataset_name
         self._batch = 0
         self._count = 0
+        
+        # Maintain a rolling history of the 4 most recent positions in the current game.
+        self._cache = []
+        self._cache_capacity = 4
 
         # Allocate chunk storage lazily when the first example arrives.
         self._boards: torch.Tensor | None = None
@@ -130,8 +134,8 @@ class LDatasetBuilder:
 
         for board, move_id in self._parse_game(game):
             if self._boards is None:
-                self._boards = torch.empty((MAX_CHUNK_SIZE, 19, 8, 8), dtype=torch.float32)
-                self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
+                self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.float32)
+                self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.int16)
 
             self._encode_board(board, self._boards[self._count])
             self._labels[self._count] = move_id
@@ -227,38 +231,59 @@ class LDatasetBuilder:
 
             board.push(move)
 
-    @staticmethod
-    def _encode_board(board: chess.Board, tensor: torch.Tensor) -> None:
+    def _encode_board(self, board: chess.Board, tensor: torch.Tensor) -> torch.Tensor:
         """
-        Encode a chess position directly into a preallocated tensor.
+        Encode a chess position and combine it with cached position history.
 
         Args:
             board: Chess position to encode.
-            tensor: Destination tensor with shape (19, 8, 8).
+            tensor: Preallocated destination tensor with shape (67, 8, 8).
+
+        Returns:
+            Tensor with shape (67, 8, 8), containing 60 piece-placement
+            planes from up to five chronological positions and 7 metadata
+            planes from the current position. Missing historical positions
+            are zero-padded. The current position is always last.
         """
 
+        self._cache.clear()
         tensor.zero_()
 
-        # Encode piece placement using bitboards.
+        # Encode piece placement.
         for piece_type in chess.PIECE_TYPES:
             for color in chess.COLORS:
                 layer = PIECE_LAYER_MAP[(piece_type, color)]
+                bitboard = board.pieces_mask(piece_type, color)
 
-                for square in board.pieces(piece_type, color):
-                    y = 7 - chess.square_rank(square)
-                    x = chess.square_file(square)
+                while bitboard:
+                    square = (bitboard & -bitboard).bit_length() - 1
+                    y = 7 - (square >> 3)
+                    x = square & 7
                     tensor[layer, y, x] = 1
+                    bitboard &= bitboard - 1
 
         # Encode turn, castling rights, and halfmove clock.
-        tensor[12].fill_(board.turn)
-        tensor[13].fill_(board.has_kingside_castling_rights(chess.WHITE))
-        tensor[14].fill_(board.has_queenside_castling_rights(chess.WHITE))
-        tensor[15].fill_(board.has_kingside_castling_rights(chess.BLACK))
-        tensor[16].fill_(board.has_queenside_castling_rights(chess.BLACK))
-        tensor[17].fill_(min(board.halfmove_clock, 100) / 100)
+        tensor[60].fill_(board.turn)
+        tensor[61].fill_(board.has_kingside_castling_rights(chess.WHITE))
+        tensor[62].fill_(board.has_queenside_castling_rights(chess.WHITE))
+        tensor[63].fill_(board.has_kingside_castling_rights(chess.BLACK))
+        tensor[64].fill_(board.has_queenside_castling_rights(chess.BLACK))
+        tensor[65].fill_(min(board.halfmove_clock, 100) / 100)
 
-        # Encode the en passant target square.
+        # Encode en passant.
         if board.ep_square is not None:
-            y = 7 - chess.square_rank(board.ep_square)
-            x = chess.square_file(board.ep_square)
-            tensor[18, y, x] = 1
+            y = 7 - (board.ep_square >> 3)
+            x = board.ep_square & 7
+            tensor[66, y, x] = 1
+
+        self._cache.append(tensor.clone())
+
+        if len(self._cache) > self._cache_capacity:
+            self._cache.pop(0)
+
+        # Concatenate the 12 piece planes from each position.
+        result = torch.cat([t[:12] for t in self._cache], dim=0)
+        result = F.pad(result, (0, 0, 0, 0, 0, 60 - result.shape[0]))
+        result = torch.cat([result, tensor[60:67]], dim=0)
+
+        return result

@@ -48,17 +48,15 @@ TEST_PGN_DATA_2 = """\
 class TestDatasetBuilder(TestCase):
     """Tests for building the training and validation datasets."""
 
-    @staticmethod
-    def _parse_examples(
-        game: chess.pgn.Game,
-    ) -> list[tuple[torch.Tensor, int]]:
+    def _parse_examples(self, game: chess.pgn.Game) -> list[tuple[torch.Tensor, int]]:
         """Parse a game and immediately encode each yielded board."""
 
         examples = []
+        builder = LDatasetBuilder("training")
 
         for board, move_id in LDatasetBuilder._parse_game(game):
-            tensor = torch.zeros((19, 8, 8), dtype=torch.float32)
-            LDatasetBuilder._encode_board(board, tensor)
+            tensor = torch.zeros((67, 8, 8), dtype=torch.float32)
+            tensor = builder._encode_board(board, tensor)
             examples.append((tensor, move_id))
 
         return examples
@@ -75,8 +73,8 @@ class TestDatasetBuilder(TestCase):
         first_tensor, first_move = examples[0]
         second_tensor, second_move = examples[1]
 
-        self.assertEqual(first_tensor.shape, (19, 8, 8))
-        self.assertEqual(second_tensor.shape, (19, 8, 8))
+        self.assertEqual(first_tensor.shape, (67, 8, 8))
+        self.assertEqual(second_tensor.shape, (67, 8, 8))
         self.assertEqual(first_tensor.dtype, torch.float32)
         self.assertEqual(second_tensor.dtype, torch.float32)
 
@@ -102,15 +100,15 @@ class TestDatasetBuilder(TestCase):
         self.assertEqual(first_tensor[6, 1, 4].item(), 1)
 
         # Side to move and castling rights.
-        self.assertTrue(torch.all(first_tensor[12] == 1))
-        self.assertTrue(torch.all(first_tensor[13] == 1))
-        self.assertTrue(torch.all(first_tensor[14] == 1))
-        self.assertTrue(torch.all(first_tensor[15] == 1))
-        self.assertTrue(torch.all(first_tensor[16] == 1))
+        self.assertTrue(torch.all(first_tensor[60] == 1))
+        self.assertTrue(torch.all(first_tensor[61] == 1))
+        self.assertTrue(torch.all(first_tensor[62] == 1))
+        self.assertTrue(torch.all(first_tensor[63] == 1))
+        self.assertTrue(torch.all(first_tensor[64] == 1))
 
         # Halfmove clock.
-        self.assertTrue(torch.all(first_tensor[17] == 0))
-        self.assertTrue(torch.all(second_tensor[17] == 0))
+        self.assertTrue(torch.all(first_tensor[65] == 0))
+        self.assertTrue(torch.all(second_tensor[65] == 0))
 
         # Position after 1. e4 e5.
         self.assertEqual(second_tensor[0, 4, 4].item(), 1)
@@ -118,7 +116,7 @@ class TestDatasetBuilder(TestCase):
         self.assertEqual(second_tensor[0, 6, 4].item(), 0)
 
         # En passant target square is e6.
-        self.assertEqual(second_tensor[18, 2, 4].item(), 1)
+        self.assertEqual(second_tensor[66, 2, 4].item(), 1)
 
     def test_parse_game_halfmove_clock(self) -> None:
         """Test normalizing the halfmove clock."""
@@ -128,9 +126,9 @@ class TestDatasetBuilder(TestCase):
         examples = self._parse_examples(game)
 
         self.assertEqual(len(examples), 3)
-        self.assertTrue(torch.all(examples[0][0][17] == 0.0))
-        self.assertTrue(torch.all(examples[1][0][17] == 0.02))
-        self.assertTrue(torch.all(examples[2][0][17] == 0.04))
+        self.assertTrue(torch.all(examples[0][0][65] == 0.0))
+        self.assertTrue(torch.all(examples[1][0][65] == 0.02))
+        self.assertTrue(torch.all(examples[2][0][65] == 0.04))
 
     def test_parse_game_halfmove_clock_cap(self) -> None:
         """Test that the halfmove clock is capped at 100."""
@@ -138,7 +136,7 @@ class TestDatasetBuilder(TestCase):
         game = chess.pgn.read_game(StringIO(TEST_PGN_DATA_2))
         examples = self._parse_examples(game)
 
-        self.assertTrue(torch.all(examples[-1][0][17] == 1.0))
+        self.assertTrue(torch.all(examples[-1][0][65] == 1.0))
 
     def test_parse_game_black_player(self) -> None:
         """Test extracting examples when GothamChess plays Black."""
@@ -214,9 +212,9 @@ class TestDatasetBuilder(TestCase):
                 weights_only=True,
             )
 
-            self.assertEqual(first_boards.shape, (2, 19, 8, 8))
+            self.assertEqual(first_boards.shape, (2, 67, 8, 8))
             self.assertEqual(first_labels.shape, (2,))
-            self.assertEqual(second_boards.shape, (1, 19, 8, 8))
+            self.assertEqual(second_boards.shape, (1, 67, 8, 8))
             self.assertEqual(second_labels.shape, (1,))
 
             with (tensors_path / "metadata.json").open(
