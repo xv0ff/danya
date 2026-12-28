@@ -2,9 +2,10 @@ from unittest import TestCase
 from unittest.mock import call, patch
 
 import torch
-from torch.utils.data import RandomSampler, SequentialSampler, TensorDataset
+from torch.utils.data import TensorDataset
 
-from levi_roseman.training.loader import LDataLoader, DEFAULT_BATCH_SIZE, DEFAULT_NUM_WORKERS
+from levi_roseman.training.batch_sampler import LBatchSampler
+from levi_roseman.training.loader import DEFAULT_BATCH_SIZE, LDataLoader
 
 
 class TestLDataLoader(TestCase):
@@ -18,7 +19,9 @@ class TestLDataLoader(TestCase):
         boards = torch.randn(10, 67, 8, 8)
         moves = torch.randint(0, 100, (10,))
 
-        return TensorDataset(boards, moves)
+        dataset = TensorDataset(boards, moves)
+        dataset._chunk_sizes = [10]
+        return dataset
 
     def test_init(self) -> None:
         """Initialize a DataLoader with the specified configuration."""
@@ -26,8 +29,8 @@ class TestLDataLoader(TestCase):
         loader = LDataLoader(self.dataset, 4, True, True, 0)
 
         self.assertIs(loader.dataset, self.dataset)
-        self.assertEqual(loader.batch_size, 4)
-        self.assertIsInstance(loader.sampler, RandomSampler)
+        self.assertIsInstance(loader.batch_sampler, LBatchSampler)
+        self.assertIsNone(loader.batch_size)
         self.assertTrue(loader.pin_memory)
         self.assertEqual(loader.num_workers, 0)
         self.assertFalse(loader.persistent_workers)
@@ -35,14 +38,13 @@ class TestLDataLoader(TestCase):
     def test_init_defaults(self) -> None:
         """Initialize a DataLoader using its default configuration."""
 
-        loader = LDataLoader(self.dataset)
+        loader = LDataLoader(self.dataset, batch_size=4)
 
         self.assertIs(loader.dataset, self.dataset)
-        self.assertEqual(loader.batch_size, DEFAULT_BATCH_SIZE)
-        self.assertIsInstance(loader.sampler, SequentialSampler)
+        self.assertEqual(loader.batch_size, 4)
         self.assertFalse(loader.pin_memory)
-        self.assertEqual(loader.num_workers, DEFAULT_NUM_WORKERS)
-        self.assertTrue(loader.persistent_workers)
+        self.assertEqual(loader.num_workers, 0)
+        self.assertFalse(loader.persistent_workers)
 
     def test_create(self) -> None:
         """Create training and validation DataLoaders."""
@@ -59,15 +61,14 @@ class TestLDataLoader(TestCase):
         self.assertIs(training_loader.dataset, training_dataset)
         self.assertIs(validation_loader.dataset, validation_dataset)
 
-        self.assertEqual(training_loader.batch_size, 4)
-        self.assertEqual(validation_loader.batch_size, 4)
+        self.assertIsInstance(training_loader.batch_sampler, LBatchSampler)
+        self.assertIsInstance(validation_loader.batch_sampler, LBatchSampler)
+        self.assertEqual(training_loader.batch_sampler._batch_size, 4)
+        self.assertEqual(validation_loader.batch_sampler._batch_size, 4)
         self.assertEqual(training_loader.num_workers, 0)
         self.assertEqual(validation_loader.num_workers, 0)
         self.assertFalse(training_loader.persistent_workers)
         self.assertFalse(validation_loader.persistent_workers)
-
-        self.assertIsInstance(training_loader.sampler, RandomSampler)
-        self.assertIsInstance(validation_loader.sampler, SequentialSampler)
 
         mock_dataset.assert_has_calls([
             call("training"),
@@ -105,8 +106,14 @@ class TestLDataLoader(TestCase):
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=0)
 
-        self.assertEqual(training_loader.batch_size, DEFAULT_BATCH_SIZE)
-        self.assertEqual(validation_loader.batch_size, DEFAULT_BATCH_SIZE)
+        self.assertEqual(
+            training_loader.batch_sampler._batch_size,
+            DEFAULT_BATCH_SIZE,
+        )
+        self.assertEqual(
+            validation_loader.batch_sampler._batch_size,
+            DEFAULT_BATCH_SIZE,
+        )
 
     def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""

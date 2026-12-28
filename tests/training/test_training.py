@@ -19,7 +19,7 @@ class TestTrainModel(TestCase):
 
         train_model(epochs)
 
-        mock_create.assert_called_once_with()
+        mock_create.assert_called_once_with(num_workers=0)
         mock_load.assert_not_called()
         mock_trainer.assert_called_once()
 
@@ -41,7 +41,7 @@ class TestTrainModel(TestCase):
 
         train_model(epochs, resume=True)
 
-        mock_create.assert_called_once_with()
+        mock_create.assert_called_once_with(num_workers=0)
         mock_load.assert_called_once()
         self.assertEqual(mock_load.call_args.args[0], "latest")
 

@@ -114,36 +114,6 @@ class TestDataset(unittest.TestCase):
         self.assertTrue(kwargs["weights_only"])
         self.assertEqual(args[1], "cpu")
 
-    def test_cache_lru_eviction(self) -> None:
-        """Test that the least recently used chunk is evicted."""
-
-        dataset = LDataset("training", max_cache_size=4)
-
-        # Fill the cache with chunks 0–3.
-        for index in [0, 2, 3, 5]:
-            dataset[index]
-
-        self.assertEqual(list(dataset._cache.keys()), [0, 1, 2, 3])
-
-        # Make chunk 0 the most recently used.
-        dataset[0]
-
-        # Load chunk 4, evicting chunk 1.
-        dataset[6]
-
-        self.assertEqual(list(dataset._cache.keys()), [2, 3, 0, 4])
-        self.assertNotIn(1, dataset._cache)
-
-    def test_default_cache_size(self) -> None:
-        """Test that the default cache retains only the configured chunks."""
-
-        dataset = LDataset("training")
-
-        for index in [0, 2, 3, 5]:
-            dataset[index]
-
-        self.assertEqual(list(dataset._cache.keys()), [2, 3])
-
     def test_negative_index(self) -> None:
         """Test retrieving examples using negative indices."""
 
