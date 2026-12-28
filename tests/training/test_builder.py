@@ -56,7 +56,7 @@ class TestDatasetBuilder(TestCase):
 
         for board, move_id in LDatasetBuilder._parse_game(game):
             tensor = torch.zeros((67, 8, 8), dtype=torch.float32)
-            tensor = builder._encode_board(board, tensor)
+            builder._encode_board(board, tensor)
             examples.append((tensor, move_id))
 
         return examples

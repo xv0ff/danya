@@ -50,9 +50,9 @@ class LDatasetBuilder:
         self._batch = 0
         self._count = 0
         
-        # Maintain a rolling history of the 4 most recent positions in the current game.
+        # Maintain a rolling history of the 5 most recent positions in the current game.
         self._cache = []
-        self._cache_capacity = 4
+        self._cache_capacity = 5
 
         # Allocate chunk storage lazily when the first example arrives.
         self._boards: torch.Tensor | None = None
@@ -132,10 +132,13 @@ class LDatasetBuilder:
     def _write_game(self, game: chess.pgn.Game) -> None:
         """Convert one game into examples and append them to chunk storage."""
 
+        # Clear the cache for the next game.
+        self._cache.clear()
+
         for board, move_id in self._parse_game(game):
             if self._boards is None:
                 self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.float32)
-                self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.int16)
+                self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
 
             self._encode_board(board, self._boards[self._count])
             self._labels[self._count] = move_id
@@ -231,22 +234,19 @@ class LDatasetBuilder:
 
             board.push(move)
 
-    def _encode_board(self, board: chess.Board, tensor: torch.Tensor) -> torch.Tensor:
+    def _encode_board(self, board: chess.Board, tensor: torch.Tensor) -> None:
         """
         Encode a chess position and combine it with cached position history.
 
-        Args:
-            board: Chess position to encode.
-            tensor: Preallocated destination tensor with shape (67, 8, 8).
+        The destination contains 60 piece-placement planes from up to five
+        chronological positions and 7 metadata planes from the current position.
+        Missing historical positions are zero-padded.
 
-        Returns:
-            Tensor with shape (67, 8, 8), containing 60 piece-placement
-            planes from up to five chronological positions and 7 metadata
-            planes from the current position. Missing historical positions
-            are zero-padded. The current position is always last.
+        Args:
+            board: Current chess position.
+            tensor: Preallocated destination tensor with shape (67, 8, 8).
         """
 
-        self._cache.clear()
         tensor.zero_()
 
         # Encode piece placement.
@@ -276,14 +276,15 @@ class LDatasetBuilder:
             x = board.ep_square & 7
             tensor[66, y, x] = 1
 
-        self._cache.append(tensor.clone())
+        # Cache the current position's piece-placement planes.
+        self._cache.append(tensor[:12].clone())
 
         if len(self._cache) > self._cache_capacity:
             self._cache.pop(0)
 
-        # Concatenate the 12 piece planes from each position.
-        result = torch.cat([t[:12] for t in self._cache], dim=0)
-        result = F.pad(result, (0, 0, 0, 0, 0, 60 - result.shape[0]))
-        result = torch.cat([result, tensor[60:67]], dim=0)
+        # Write historical piece-placement planes directly into the destination.
+        start = 60 - len(self._cache) * 12
 
-        return result
+        for index, position in enumerate(self._cache):
+            offset = start + index * 12
+            tensor[offset:offset + 12].copy_(position)
