@@ -49,16 +49,10 @@ class TestDataset(unittest.TestCase):
     def _write_chunk(filename: str, values: list[int]) -> None:
         """Write a serialized chunk containing boards and labels."""
 
-        boards = torch.tensor(
-            [[[value]] for value in values],
-            dtype=torch.float32,
-        )
+        boards = torch.tensor([[[value]] for value in values], dtype=torch.float32)
         labels = torch.tensor(values, dtype=torch.long)
 
-        torch.save(
-            (boards, labels),
-            dataset_module.TENSORS_PATH / filename,
-        )
+        torch.save((boards, labels), dataset_module.TENSORS_PATH / filename)
 
     def _write_metadata(self, metadata: dict) -> None:
         """Write test dataset metadata."""

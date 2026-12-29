@@ -79,18 +79,12 @@ class TestDatasetBuilder(TestCase):
         self.assertEqual(second_tensor.dtype, torch.float32)
 
         first_board = chess.Board()
-        first_expected = MoveEncoder.encode(
-            chess.Move.from_uci("e2e4"),
-            first_board,
-        )
+        first_expected = MoveEncoder.encode(chess.Move.from_uci("e2e4"), first_board)
 
         second_board = chess.Board()
         second_board.push_uci("e2e4")
         second_board.push_uci("e7e5")
-        second_expected = MoveEncoder.encode(
-            chess.Move.from_uci("d2d4"),
-            second_board,
-        )
+        second_expected = MoveEncoder.encode(chess.Move.from_uci("d2d4"), second_board)
 
         self.assertEqual(first_move, first_expected)
         self.assertEqual(second_move, second_expected)
@@ -149,10 +143,7 @@ class TestDatasetBuilder(TestCase):
 
         board = chess.Board()
         board.push_uci("e2e4")
-        expected = MoveEncoder.encode(
-            chess.Move.from_uci("e7e5"),
-            board,
-        )
+        expected = MoveEncoder.encode(chess.Move.from_uci("e7e5"), board)
 
         self.assertEqual(examples[0][1], expected)
 
@@ -194,45 +185,24 @@ class TestDatasetBuilder(TestCase):
             chunk_paths = sorted(tensors_path.glob("*.pt"))
 
             self.assertEqual(len(chunk_paths), 2)
-            self.assertEqual(
-                chunk_paths[0].name,
-                "training-0000000000000000.pt",
-            )
-            self.assertEqual(
-                chunk_paths[1].name,
-                "training-0000000000000001.pt",
-            )
+            self.assertEqual(chunk_paths[0].name, "training-0000000000000000.pt")
+            self.assertEqual(chunk_paths[1].name, "training-0000000000000001.pt")
 
-            first_boards, first_labels = torch.load(
-                chunk_paths[0],
-                weights_only=True,
-            )
-            second_boards, second_labels = torch.load(
-                chunk_paths[1],
-                weights_only=True,
-            )
+            first_boards, first_labels = torch.load(chunk_paths[0], weights_only=True)
+            second_boards, second_labels = torch.load(chunk_paths[1], weights_only=True)
 
             self.assertEqual(first_boards.shape, (2, 67, 8, 8))
             self.assertEqual(first_labels.shape, (2,))
             self.assertEqual(second_boards.shape, (1, 67, 8, 8))
             self.assertEqual(second_labels.shape, (1,))
 
-            with (tensors_path / "metadata.json").open(
-                "r",
-                encoding="utf-8",
-            ) as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8",) as file:
                 metadata = json.load(file)
 
             self.assertEqual(metadata["training"]["total_examples"], 3)
             self.assertEqual(len(metadata["training"]["chunks"]), 2)
-            self.assertEqual(
-                metadata["training"]["chunks"][0]["examples"],
-                2,
-            )
-            self.assertEqual(
-                metadata["training"]["chunks"][1]["examples"],
-                1,
-            )
+            self.assertEqual(metadata["training"]["chunks"][0]["examples"], 2)
+            self.assertEqual(metadata["training"]["chunks"][1]["examples"], 1)
 
     def test_write_games_empty(self) -> None:
         """Test writing metadata without creating chunks when no games are provided."""
@@ -280,16 +250,10 @@ class TestDatasetBuilder(TestCase):
             with patch.object(builder, "TENSORS_PATH", tensors_path):
                 LDatasetBuilder("training").write_games([])
 
-            with (tensors_path / "metadata.json").open(
-                "r",
-                encoding="utf-8",
-            ) as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8") as file:
                 metadata = json.load(file)
 
-            self.assertEqual(
-                metadata["validation"],
-                existing_metadata["validation"],
-            )
+            self.assertEqual(metadata["validation"], existing_metadata["validation"])
             self.assertEqual(metadata["training"]["total_examples"], 0)
 
     def test_build_splits_games(self) -> None:
@@ -302,7 +266,7 @@ class TestDatasetBuilder(TestCase):
 
             with (
                 patch.object(builder, "PGN_PATH", pgn_path),
-                patch.object(builder, "TENSORS_PATH", tensors_path),
+                patch.object(builder, "TENSORS_PATH", tensors_path)
             ):
                 LDatasetBuilder.build(validation_ratio=0.5)
 
@@ -312,38 +276,17 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(len(training_files), 1)
             self.assertEqual(len(validation_files), 1)
 
-            training_boards, training_labels = torch.load(
-                training_files[0],
-                weights_only=True,
-            )
-            validation_boards, validation_labels = torch.load(
-                validation_files[0],
-                weights_only=True,
-            )
+            training_boards, training_labels = torch.load(training_files[0], weights_only=True)
+            validation_boards, validation_labels = torch.load(validation_files[0], weights_only=True)
 
-            self.assertEqual(
-                training_boards.shape[0] + validation_boards.shape[0],
-                3,
-            )
-            self.assertEqual(
-                training_labels.shape[0] + validation_labels.shape[0],
-                3,
-            )
+            self.assertEqual(training_boards.shape[0] + validation_boards.shape[0], 3)
+            self.assertEqual(training_labels.shape[0] + validation_labels.shape[0], 3)
 
-            with (tensors_path / "metadata.json").open(
-                "r",
-                encoding="utf-8",
-            ) as file:
+            with (tensors_path / "metadata.json").open("r", encoding="utf-8",) as file:
                 metadata = json.load(file)
 
-            self.assertEqual(
-                metadata["training"]["total_examples"],
-                training_labels.shape[0],
-            )
-            self.assertEqual(
-                metadata["validation"]["total_examples"],
-                validation_labels.shape[0],
-            )
+            self.assertEqual(metadata["training"]["total_examples"], training_labels.shape[0])
+            self.assertEqual(metadata["validation"]["total_examples"], validation_labels.shape[0])
 
     def test_build_reproducible_split(self) -> None:
         """Test that the same seed produces the same game split."""
@@ -382,18 +325,8 @@ class TestDatasetBuilder(TestCase):
                     weights_only=True,
                 )
 
-            self.assertTrue(
-                torch.equal(
-                    first_training_labels,
-                    second_training_labels,
-                )
-            )
-            self.assertTrue(
-                torch.equal(
-                    first_validation_labels,
-                    second_validation_labels,
-                )
-            )
+            self.assertTrue(torch.equal(first_training_labels, second_training_labels))
+            self.assertTrue(torch.equal(first_validation_labels, second_validation_labels))
 
     def test_build_empty_pgn(self) -> None:
         """Test rejecting an empty PGN file."""

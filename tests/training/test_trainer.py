@@ -15,30 +15,17 @@ class TestLTrainer(TestCase):
         """Initialize a lightweight model and DataLoaders for testing."""
 
         # Create a small model that follows the expected input/output contract.
-        self.model = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(67 * 8 * 8, 4672),
-        )
+        self.model = nn.Sequential(nn.Flatten(), nn.Linear(67 * 8 * 8, 4672))
 
         # Generate synthetic chess positions and corresponding move IDs.
         inputs = torch.randn(16, 67, 8, 8)
         targets = torch.randint(0, 4672, (16,))
 
         # Create separate training and validation DataLoaders.
-        self.training_loader = DataLoader(
-            TensorDataset(inputs, targets),
-            batch_size=4,
-        )
-        self.validation_loader = DataLoader(
-            TensorDataset(inputs, targets),
-            batch_size=4,
-        )
+        self.training_loader = DataLoader(TensorDataset(inputs, targets), batch_size=4)
+        self.validation_loader = DataLoader(TensorDataset(inputs, targets), batch_size=4)
 
-        self.trainer = LTrainer(
-            self.model,
-            self.training_loader,
-            self.validation_loader,
-        )
+        self.trainer = LTrainer(self.model, self.training_loader, self.validation_loader)
 
     def test_train_epoch(self) -> None:
         """Verify that training updates model parameters and returns a valid loss."""
@@ -52,12 +39,10 @@ class TestLTrainer(TestCase):
         loss = self.trainer._train_epoch()
 
         # At least one parameter should change after training.
-        self.assertTrue(
-            any(
-                not torch.equal(initial, current)
-                for initial, current in zip(initial_parameters, self.model.parameters())
-            )
-        )
+        self.assertTrue(any(
+            not torch.equal(initial, current)
+            for initial, current in zip(initial_parameters, self.model.parameters())
+        ))
 
         self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
         self.assertGreaterEqual(loss, 0.0)
@@ -104,10 +89,7 @@ class TestLTrainer(TestCase):
         """Verify that empty DataLoaders raise an appropriate error."""
 
         # Replace both loaders with empty datasets.
-        empty_dataset = TensorDataset(
-            torch.empty(0, 67, 8, 8),
-            torch.empty(0, dtype=torch.long),
-        )
+        empty_dataset = TensorDataset(torch.empty(0, 67, 8, 8), torch.empty(0, dtype=torch.long))
         empty_loader = DataLoader(empty_dataset, batch_size=4)
 
         self.trainer.training_loader = empty_loader

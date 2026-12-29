@@ -78,10 +78,7 @@ class TestLDataLoader(TestCase):
         self.assertFalse(training_loader.persistent_workers)
         self.assertFalse(validation_loader.persistent_workers)
 
-        mock_dataset.assert_has_calls([
-            call("training"),
-            call("validation"),
-        ])
+        mock_dataset.assert_has_calls([call("training"), call("validation")])
 
         self.assertEqual(mock_dataset.call_count, 2)
 
@@ -114,14 +111,8 @@ class TestLDataLoader(TestCase):
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=0)
 
-        self.assertEqual(
-            training_loader.batch_sampler._batch_size,
-            DEFAULT_BATCH_SIZE,
-        )
-        self.assertEqual(
-            validation_loader.batch_sampler._batch_size,
-            DEFAULT_BATCH_SIZE,
-        )
+        self.assertEqual(training_loader.batch_sampler._batch_size, DEFAULT_BATCH_SIZE)
+        self.assertEqual(validation_loader.batch_sampler._batch_size, DEFAULT_BATCH_SIZE)
 
     def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""
@@ -163,9 +154,7 @@ class TestLDataLoader(TestCase):
             "levi_roseman.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
-            training_loader, validation_loader = LDataLoader.create(
-                num_workers=2,
-            )
+            training_loader, validation_loader = LDataLoader.create(num_workers=2)
 
         self.assertEqual(training_loader.num_workers, 2)
         self.assertEqual(validation_loader.num_workers, 2)

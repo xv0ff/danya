@@ -116,7 +116,4 @@ class TestCheckpoint(TestCase):
         """Raise an error when the requested checkpoint does not exist."""
 
         with self.assertRaises(FileNotFoundError):
-            LCheckpoint.load(
-                self.name, self.model,
-                self.optimizer, torch.device("cpu"),
-            )
+            LCheckpoint.load(self.name, self.model, self.optimizer, torch.device("cpu"))
