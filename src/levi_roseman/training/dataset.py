@@ -13,7 +13,8 @@ class LDataset(Dataset):
     """Memory-mapped, on-demand dataset for serialized chess chunks."""
 
     def __init__(self, dataset_name: str) -> None:
-        """Initialize the dataset using chunk metadata.
+        """
+        Initialize the dataset using chunk metadata.
 
         Args:
             dataset_name: Name of the dataset to load.
@@ -43,7 +44,8 @@ class LDataset(Dataset):
             raise ValueError("Dataset metadata contains inconsistent example counts.")
 
     def _load_chunk(self, chunk_index: int) -> LTrainingChunk:
-        """Load a chunk into memory if it is not already cached.
+        """
+        Load a chunk into memory if it is not already cached.
 
         Args:
             chunk_index: Index of the chunk to load.
@@ -62,7 +64,8 @@ class LDataset(Dataset):
         return self._current_chunk
 
     def __getitem__(self, index: int) -> LTrainingChunk:
-        """Retrieve a board and its target move by global dataset index.
+        """
+        Retrieve a board and its target move by global dataset index.
 
         Args:
             index: Global index of the requested example.
@@ -85,7 +88,8 @@ class LDataset(Dataset):
         return boards[local_index], labels[local_index]
 
     def __getitems__(self, indices: list[int]) -> list[tuple[torch.Tensor, torch.Tensor]]:
-        """Retrieve multiple board and label pairs by global dataset indices.
+        """
+        Retrieve multiple board and label pairs by global dataset indices.
 
         Args:
             indices: Global indices of the requested examples.
