@@ -2,7 +2,7 @@ from unittest import TestCase
 from unittest.mock import call, patch
 
 import torch
-from torch.utils.data import TensorDataset, Sampler
+from torch.utils.data import Sampler, TensorDataset
 
 from levi_roseman.training.batch_sampler import LBatchSampler
 from levi_roseman.training.loader import DEFAULT_BATCH_SIZE, LDataLoader

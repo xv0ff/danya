@@ -1,4 +1,4 @@
-import unittest
+from unittest import TestCase
 
 import torch
 
@@ -14,7 +14,7 @@ class StubDataset:
         self._chunk_sizes = chunk_sizes
 
 
-class TestLBatchSampler(unittest.TestCase):
+class TestLBatchSampler(TestCase):
     """Tests for chunk-aware batch sampling behavior."""
 
     def test_sequential_batches_are_chunk_local_and_cover_dataset(self) -> None:
@@ -80,7 +80,3 @@ class TestLBatchSampler(unittest.TestCase):
         second = list(LBatchSampler(StubDataset([5, 3, 4]), 2, True))
 
         self.assertEqual(first, second)
-
-
-if __name__ == "__main__":
-    unittest.main()
