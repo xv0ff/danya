@@ -99,6 +99,26 @@ class TestDataset(unittest.TestCase):
 
         self.assertEqual(dataset[6][1].item(), 80)
 
+    def test_getitems_contiguous_range(self) -> None:
+        """Test batched retrieval handles a contiguous range in one chunk."""
+
+        dataset = LDataset("training")
+
+        examples = dataset.__getitems__([0, 1])
+        labels = [label.item() for _, label in examples]
+
+        self.assertEqual(labels, [10, 20])
+
+    def test_getitems_contiguous_negative_indices(self) -> None:
+        """Test batched retrieval normalizes negative indices."""
+
+        dataset = LDataset("training")
+
+        examples = dataset.__getitems__([-2, -1])
+        labels = [label.item() for _, label in examples]
+
+        self.assertEqual(labels, [70, 80])
+
     def test_getitems_preserves_order_across_chunks(self) -> None:
         """Test batched retrieval loads chunks once and preserves index order."""
 

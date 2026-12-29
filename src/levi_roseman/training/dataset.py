@@ -94,16 +94,43 @@ class LDataset(Dataset):
             A list of board and label tensor pairs in the requested order.
         """
 
+        if not indices:
+            return []
+
+        normalized_indices = [
+            index + self._total_examples
+            if index < 0 else index
+            for index in indices
+        ]
+
+        if any(
+            index < 0 or index >= self._total_examples
+            for index in normalized_indices
+        ):
+            raise IndexError("Dataset index out of range")
+
+        is_contiguous = all(
+            next_index == index + 1
+            for index, next_index in zip(normalized_indices, normalized_indices[1:])
+        )
+
+        if is_contiguous:
+            chunk_index = bisect_right(self._chunk_ends, normalized_indices[0])
+            chunk_start = 0 if chunk_index == 0 else self._chunk_ends[chunk_index - 1]
+
+            local_start = normalized_indices[0] - chunk_start
+            local_end = local_start + len(normalized_indices)
+
+            if local_start >= 0 and local_end <= self._chunk_sizes[chunk_index]:
+                boards, labels = self._load_chunk(chunk_index)
+                batch_boards = boards[local_start:local_end]
+                batch_labels = labels[local_start:local_end]
+                return list(zip(batch_boards, batch_labels))
+
         examples: list[LTrainingChunk | None] = [None] * len(indices)
         groups: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
 
-        for position, index in enumerate(indices):
-            if index < 0:
-                index += self._total_examples
-
-            if index < 0 or index >= self._total_examples:
-                raise IndexError("Dataset index out of range")
-
+        for position, index in enumerate(normalized_indices):
             chunk_index = bisect_right(self._chunk_ends, index)
             chunk_start = (0 if chunk_index == 0 else self._chunk_ends[chunk_index - 1])
             groups[chunk_index].append((position, index - chunk_start))
