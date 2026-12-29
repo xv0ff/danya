@@ -19,7 +19,7 @@ def train_model(epochs: int, resume: bool = False) -> None:
     if resume:
         trainer.train(epochs, *LCheckpoint.load(
             "latest", model,
-            trainer.optimizer, trainer.device
+            trainer.optimizer, trainer.device, trainer.scaler
         ))
     else:
         trainer.train(epochs)

@@ -3,6 +3,7 @@ import logging
 import torch
 from torch import nn
 from torch.optim import AdamW
+from torch.amp import GradScaler
 from torch.utils.data import DataLoader
 
 from levi_roseman.training.checkpoint import LCheckpoint
@@ -21,8 +22,9 @@ class LTrainer:
         self.validation_loader = validation_loader
 
         self.criterion = nn.CrossEntropyLoss()
-        self.optimizer = AdamW(self.model.parameters(), lr=0.001, weight_decay=0.01)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.optimizer = AdamW(self.model.parameters(), lr=0.0005, weight_decay=0.01)
+        self.scaler = GradScaler("cuda", enabled=self.device.type == "cuda")
 
         self.model.to(self.device)
 
@@ -80,13 +82,13 @@ class LTrainer:
                 LCheckpoint.save(
                     "best", self.model, self.optimizer,
                     epoch, training_losses, validation_losses,
-                    best_validation_loss
+                    best_validation_loss, self.scaler
                 )
 
             LCheckpoint.save(
                 "latest", self.model, self.optimizer,
                 epoch, training_losses, validation_losses,
-                best_validation_loss
+                best_validation_loss, self.scaler
             )
 
         return training_losses, validation_losses
@@ -117,11 +119,13 @@ class LTrainer:
 
             self.optimizer.zero_grad(set_to_none=True)
 
-            outputs = self.model(inputs)
-            loss = self.criterion(outputs, targets)
+            with torch.amp.autocast("cuda", torch.float16, self.device.type == "cuda"):
+                outputs = self.model(inputs)
+                loss = self.criterion(outputs, targets)
 
-            loss.backward()
-            self.optimizer.step()
+            self.scaler.scale(loss).backward()
+            self.scaler.step(self.optimizer)
+            self.scaler.update()
 
             total_loss += loss.detach() * inputs.size(0)
             total_examples += inputs.size(0)
@@ -169,8 +173,9 @@ class LTrainer:
                 inputs = inputs.to(self.device, non_blocking=True)
                 targets = targets.to(self.device, non_blocking=True)
 
-                outputs = self.model(inputs)
-                loss = self.criterion(outputs, targets)
+                with torch.amp.autocast("cuda", torch.float16, self.device.type == "cuda"):
+                    outputs = self.model(inputs)
+                    loss = self.criterion(outputs, targets)
 
                 total_loss += loss.detach() * inputs.size(0)
                 total_examples += inputs.size(0)

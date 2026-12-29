@@ -117,3 +117,36 @@ class TestCheckpoint(TestCase):
 
         with self.assertRaises(FileNotFoundError):
             LCheckpoint.load(self.name, self.model, self.optimizer, torch.device("cpu"))
+
+    def test_save_and_restore_grad_scaler(self) -> None:
+        """Save and restore the mixed-precision gradient scaler state."""
+
+        scaler = torch.amp.GradScaler("cuda", enabled=False)
+
+        LCheckpoint.save(
+            self.name,
+            self.model,
+            self.optimizer,
+            self.epoch,
+            self.training_losses,
+            self.validation_losses,
+            self.best_validation_loss,
+            scaler,
+        )
+
+        restored_model = nn.Linear(4, 2)
+        restored_optimizer = AdamW(restored_model.parameters())
+        restored_scaler = torch.amp.GradScaler("cuda", enabled=False)
+
+        LCheckpoint.load(
+            self.name,
+            restored_model,
+            restored_optimizer,
+            torch.device("cpu"),
+            restored_scaler,
+        )
+
+        self.assertEqual(
+            restored_scaler.state_dict(),
+            scaler.state_dict(),
+        )

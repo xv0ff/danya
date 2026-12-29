@@ -36,7 +36,7 @@ class TestLTrainer(TestCase):
             for parameter in self.model.parameters()
         ]
 
-        loss = self.trainer._train_epoch()
+        loss, top1, top3 = self.trainer._train_epoch()
 
         # At least one parameter should change after training.
         self.assertTrue(any(
@@ -46,6 +46,10 @@ class TestLTrainer(TestCase):
 
         self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
         self.assertGreaterEqual(loss, 0.0)
+        self.assertGreaterEqual(top1, 0.0)
+        self.assertLessEqual(top1, 100.0)
+        self.assertGreaterEqual(top3, top1)
+        self.assertLessEqual(top3, 100.0)
 
     def test_validate_epoch(self) -> None:
         """Verify that validation returns a valid loss without updating parameters."""
@@ -56,7 +60,7 @@ class TestLTrainer(TestCase):
             for parameter in self.model.parameters()
         ]
 
-        loss = self.trainer._validate_epoch()
+        loss, top1, top3 = self.trainer._validate_epoch()
 
         # Ensure validation leaves all model parameters unchanged.
         for initial, current in zip(initial_parameters, self.model.parameters()):
@@ -64,6 +68,10 @@ class TestLTrainer(TestCase):
 
         self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
         self.assertGreaterEqual(loss, 0.0)
+        self.assertGreaterEqual(top1, 0.0)
+        self.assertLessEqual(top1, 100.0)
+        self.assertGreaterEqual(top3, top1)
+        self.assertLessEqual(top3, 100.0)
 
     @patch("levi_roseman.training.trainer.LCheckpoint.save")
     def test_train(self, mock_save) -> None:
