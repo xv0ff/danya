@@ -1,12 +1,23 @@
 from pathlib import Path
+from dataclasses import dataclass, field
 
 import torch
 from torch import nn
-from torch.optim import Optimizer
 from torch.amp import GradScaler
+from torch.optim import Optimizer
 
 # Directory where checkpoints are stored.
 CHECKPOINTS_PATH = Path("data/checkpoints")
+
+
+@dataclass
+class LTrainingState:
+    """Store training progress across epochs."""
+
+    last_epoch: int = -1
+    training_losses: list[float] = field(default_factory=list)
+    validation_losses: list[float] = field(default_factory=list)
+    best_validation_policy_loss: float = float("inf")
 
 
 class LCheckpoint:
@@ -15,22 +26,19 @@ class LCheckpoint:
         name: str,
         model: nn.Module,
         optimizer: Optimizer,
-        epoch: int,
-        training_losses: list[float],
-        validation_losses: list[float],
-        best_validation_loss: float,
+        state: LTrainingState,
         scaler: GradScaler | None = None,
     ) -> None:
-        """Save the current model and training state."""
+        """Save the model, optimizer, and training state."""
 
         checkpoint = {
-            "epoch": epoch,
+            "epoch": state.last_epoch,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
-            "training_losses": training_losses,
-            "validation_losses": validation_losses,
-            "best_validation_loss": best_validation_loss,
-            "grad_scaler_state_dict": scaler.state_dict() if scaler is not None else None
+            "training_losses": state.training_losses,
+            "validation_losses": state.validation_losses,
+            "best_validation_policy_loss": state.best_validation_policy_loss,
+            "grad_scaler_state_dict": scaler.state_dict() if scaler is not None else None,
         }
 
         checkpoint_path = CHECKPOINTS_PATH / f"{name}.pt"
@@ -45,8 +53,8 @@ class LCheckpoint:
         optimizer: Optimizer,
         device: torch.device,
         scaler: GradScaler | None = None,
-    ) -> tuple[int, list[float], list[float], float]:
-        """Restore the model, optimizer, and training history from a checkpoint."""
+    ) -> LTrainingState:
+        """Restore the model, optimizer, and training state from a checkpoint."""
 
         checkpoint = torch.load(
             CHECKPOINTS_PATH / f"{name}.pt",
@@ -61,9 +69,14 @@ class LCheckpoint:
         if scaler is not None and scaler_state is not None:
             scaler.load_state_dict(scaler_state)
 
-        return (
-            checkpoint["epoch"],
-            checkpoint["training_losses"],
-            checkpoint["validation_losses"],
-            checkpoint["best_validation_loss"]
+        best_validation_policy_loss = checkpoint.get(
+            "best_validation_policy_loss",
+            checkpoint.get("best_validation_loss", float("inf")),
+        )
+
+        return LTrainingState(
+            last_epoch=checkpoint["epoch"],
+            training_losses=checkpoint["training_losses"],
+            validation_losses=checkpoint["validation_losses"],
+            best_validation_policy_loss=best_validation_policy_loss,
         )

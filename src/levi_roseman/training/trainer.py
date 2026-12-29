@@ -1,12 +1,99 @@
 import logging
+from dataclasses import dataclass
 
 import torch
 from torch import nn
-from torch.optim import AdamW
 from torch.amp import GradScaler
+from torch.optim import AdamW
 from torch.utils.data import DataLoader
 
-from levi_roseman.training.checkpoint import LCheckpoint
+from levi_roseman.training.checkpoint import LCheckpoint, LTrainingState
+
+# Relative weight of the value prediction loss in the total loss.
+VALUE_LOSS_WEIGHT = 0.25
+
+# Batch of board inputs, move targets, and game outcome targets.
+LBatch = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
+
+# Combined, policy, and value losses, followed by policy logits.
+LLosses = tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
+
+
+@dataclass(frozen=True)
+class LEpochBatch:
+    """Store model outputs, targets, and losses for a single batch."""
+
+    loss: torch.Tensor
+    policy_loss: torch.Tensor
+    value_loss: torch.Tensor
+    policy_outputs: torch.Tensor
+    move_targets: torch.Tensor
+    batch_size: int
+
+
+@dataclass
+class LEpochAccumulator:
+    """Accumulate weighted losses and policy accuracies for an epoch."""
+
+    total_examples: int
+    total_loss: torch.Tensor
+    total_policy_loss: torch.Tensor
+    total_value_loss: torch.Tensor
+    top1_correct: torch.Tensor
+    top3_correct: torch.Tensor
+
+    @classmethod
+    def create(cls, device: torch.device) -> LEpochAccumulator:
+        """Create an empty accumulator on the specified device."""
+
+        return cls(
+            0,
+            torch.zeros(1, device=device),
+            torch.zeros(1, device=device),
+            torch.zeros(1, device=device),
+            torch.zeros(1, device=device, dtype=torch.long),
+            torch.zeros(1, device=device, dtype=torch.long),
+        )
+
+    def update(self, epoch_batch: LEpochBatch) -> None:
+        """Update epoch totals and top-k accuracy counters."""
+
+        self.total_loss += epoch_batch.loss.detach() * epoch_batch.batch_size
+        self.total_policy_loss += epoch_batch.policy_loss.detach() * epoch_batch.batch_size
+        self.total_value_loss += epoch_batch.value_loss.detach() * epoch_batch.batch_size
+        self.total_examples += epoch_batch.batch_size
+
+        top3_predictions = epoch_batch.policy_outputs.topk(3, dim=1).indices
+        matches = top3_predictions.eq(epoch_batch.move_targets.unsqueeze(1))
+        self.top1_correct += matches[:, :1].sum()
+        self.top3_correct += matches.sum()
+
+
+@dataclass(frozen=True)
+class LEpochMetrics:
+    """Store loss and accuracy metrics for a training or validation epoch."""
+
+    loss: float
+    policy_loss: float
+    value_loss: float
+    top1_accuracy: float
+    top3_accuracy: float
+
+    @classmethod
+    def from_accumulator(cls, accumulator: LEpochAccumulator) -> LEpochMetrics:
+        """Calculate epoch metrics from accumulated batch statistics."""
+
+        if accumulator.total_examples == 0:
+            raise ValueError("Cannot calculate metrics for an empty epoch.")
+
+        return cls(
+            (accumulator.total_loss / accumulator.total_examples).item(),
+            (accumulator.total_policy_loss / accumulator.total_examples).item(),
+            (accumulator.total_value_loss / accumulator.total_examples).item(),
+            100 * accumulator.top1_correct.item() / accumulator.total_examples,
+            100 * accumulator.top3_correct.item() / accumulator.total_examples
+        )
+
 
 logger = logging.getLogger(__name__)
 
@@ -21,179 +108,191 @@ class LTrainer:
         self.training_loader = training_loader
         self.validation_loader = validation_loader
 
-        self.criterion = nn.CrossEntropyLoss()
+        self.policy_criterion = nn.CrossEntropyLoss()
+        self.value_criterion = nn.MSELoss()
+
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.optimizer = AdamW(self.model.parameters(), lr=0.0005, weight_decay=0.01)
         self.scaler = GradScaler("cuda", enabled=self.device.type == "cuda")
 
         self.model.to(self.device)
 
-    def train(
-        self,
-        epochs: int,
-        last_epoch: int = -1,
-        training_losses: list[float] | None = None,
-        validation_losses: list[float] | None = None,
-        best_validation_loss: float = float("inf")
-    ) -> tuple[list[float], list[float]]:
+    def _move_batch(self, batch: LBatch) -> LBatch:
+        """Move a training batch to the trainer device."""
+
+        inputs, move_targets, outcome_targets = batch
+
+        return (
+            inputs.to(self.device, non_blocking=True),
+            move_targets.to(self.device, non_blocking=True),
+            outcome_targets.to(self.device, non_blocking=True)
+        )
+
+    def _calculate_losses(self, batch: LBatch) -> LLosses:
+        """Run the model and calculate combined, policy, and value losses."""
+
+        inputs, move_targets, outcome_targets = batch
+
+        with torch.amp.autocast("cuda", torch.float16, enabled=self.device.type == "cuda"):
+            policy_outputs, value_outputs = self.model(inputs)
+            policy_loss = self.policy_criterion(policy_outputs, move_targets)
+            value_loss = self.value_criterion(value_outputs, outcome_targets)
+            loss = policy_loss + VALUE_LOSS_WEIGHT * value_loss
+
+        return loss, policy_loss, value_loss, policy_outputs
+
+    def train(self, epochs: int, state: LTrainingState | None = None) -> LTrainingState:
         """
-        Train and validate the model for the specified number of epochs.
+        Train the model for the specified number of epochs.
 
         Args:
             epochs: Number of additional epochs to train.
-            last_epoch: Index of the last completed epoch, or -1 if starting from scratch.
-            training_losses: Previously recorded training losses.
-            validation_losses: Previously recorded validation losses.
-            best_validation_loss: Lowest validation loss recorded so far.
+            state: Training state to resume from, or None to start fresh.
 
         Returns:
-            A tuple containing the updated training and validation loss
-            histories.
+            Updated training state containing the latest epoch and metrics history.
         """
 
-        training_losses = training_losses if training_losses is not None else []
-        validation_losses = validation_losses if validation_losses is not None else []
+        if state is None:
+            state = LTrainingState()
 
-        for epoch in range(last_epoch + 1, last_epoch + epochs + 1):
-            logger.info("Epoch %d/%d", epoch + 1, last_epoch + epochs + 1)
+        final_epoch = state.last_epoch + epochs
+        for epoch in range(state.last_epoch + 1, final_epoch + 1):
+            logger.info("Epoch %d/%d", epoch + 1, final_epoch + 1)
 
-            training_loss, training_top1, training_top3 = self._train_epoch()
-            validation_loss, validation_top1, validation_top3 = self._validate_epoch()
+            training_metrics = self._train_epoch()
+            validation_metrics = self._validate_epoch()
 
-            training_losses.append(training_loss)
-            validation_losses.append(validation_loss)
+            state.training_losses.append(training_metrics.loss)
+            state.validation_losses.append(validation_metrics.loss)
+            state.last_epoch = epoch
 
             logger.info(
-                "Epoch %d complete - training loss: %.6f, top-1: %.2f%%, "
-                "top-3: %.2f%% - validation loss: %.6f, top-1: %.2f%%, "
-                "top-3: %.2f%%",
+                "Epoch %d complete | "
+                "Training: loss=%.6f, policy=%.6f, value=%.6f, top-1=%.2f%%, top-3=%.2f%% | "
+                "Validation: loss=%.6f, policy=%.6f, value=%.6f, top-1=%.2f%%, top-3=%.2f%%",
                 epoch + 1,
-                training_loss,
-                training_top1,
-                training_top3,
-                validation_loss,
-                validation_top1,
-                validation_top3,
+                training_metrics.loss,
+                training_metrics.policy_loss,
+                training_metrics.value_loss,
+                training_metrics.top1_accuracy,
+                training_metrics.top3_accuracy,
+                validation_metrics.loss,
+                validation_metrics.policy_loss,
+                validation_metrics.value_loss,
+                validation_metrics.top1_accuracy,
+                validation_metrics.top3_accuracy,
             )
 
-            if validation_loss < best_validation_loss:
-                best_validation_loss = validation_loss
+            if validation_metrics.policy_loss < state.best_validation_policy_loss:
+                state.best_validation_policy_loss = validation_metrics.policy_loss
 
                 LCheckpoint.save(
-                    "best", self.model, self.optimizer,
-                    epoch, training_losses, validation_losses,
-                    best_validation_loss, self.scaler
+                    "best",
+                    self.model,
+                    self.optimizer,
+                    state,
+                    self.scaler,
+                )
+
+                logger.info(
+                    "New best checkpoint saved | validation loss: %.6f",
+                    state.best_validation_policy_loss,
                 )
 
             LCheckpoint.save(
-                "latest", self.model, self.optimizer,
-                epoch, training_losses, validation_losses,
-                best_validation_loss, self.scaler
+                "latest",
+                self.model,
+                self.optimizer,
+                state,
+                self.scaler,
             )
 
-        return training_losses, validation_losses
+        return state
 
-    def _train_epoch(self) -> tuple[float, float, float]:
+    def _train_epoch(self) -> LEpochMetrics:
         """
-        Train the model for one epoch and calculate its average loss and
-        top-1 and top-3 accuracies.
+        Train the model for one epoch and calculate its average losses
+        and top-1 and top-3 accuracies.
 
         Returns:
-            A tuple containing the average training loss, top-1 accuracy,
-            and top-3 accuracy, with accuracies expressed as percentages.
+            A tuple containing the average total, policy, and value losses,
+            followed by top-1 and top-3 accuracies as percentages.
         """
 
         self.model.train()
 
-        total_examples = 0
-        total_loss = torch.zeros(1, device=self.device)
-        top1_correct = torch.zeros(1, device=self.device, dtype=torch.long)
-        top3_correct = torch.zeros(1, device=self.device, dtype=torch.long)
+        accumulator = LEpochAccumulator.create(self.device)
         total_batches = len(self.training_loader)
 
         logger.info("Training - %d batches", total_batches)
 
-        for batch_index, (inputs, targets) in enumerate(self.training_loader, start=1):
-            inputs = inputs.to(self.device, non_blocking=True)
-            targets = targets.to(self.device, non_blocking=True)
+        for batch_index, batch in enumerate(self.training_loader, 1):
+            batch = self._move_batch(batch)
 
             self.optimizer.zero_grad(set_to_none=True)
-
-            with torch.amp.autocast("cuda", torch.float16, self.device.type == "cuda"):
-                outputs = self.model(inputs)
-                loss = self.criterion(outputs, targets)
+            loss, policy_loss, value_loss, policy_outputs = self._calculate_losses(batch)
+            inputs, move_targets, _ = batch
 
             self.scaler.scale(loss).backward()
             self.scaler.step(self.optimizer)
             self.scaler.update()
 
-            total_loss += loss.detach() * inputs.size(0)
-            total_examples += inputs.size(0)
-            top1_correct += outputs.topk(1, dim=1).indices.eq(targets.view(-1, 1)).sum()
-            top3_correct += outputs.topk(3, dim=1).indices.eq(targets.view(-1, 1)).sum()
+            accumulator.update(LEpochBatch(
+                loss,
+                policy_loss,
+                value_loss,
+                policy_outputs,
+                move_targets,
+                inputs.size(0),
+            ))
 
             logger.info(
                 "Training batch %d/%d (%d examples)",
                 batch_index,
                 total_batches,
-                total_examples,
+                accumulator.total_examples,
             )
 
-        if total_examples == 0:
-            raise ValueError("LDataLoader contains no examples.")
+        return LEpochMetrics.from_accumulator(accumulator)
 
-        loss_value = (total_loss / total_examples).item()
-        top1_accuracy = 100 * top1_correct.item() / total_examples
-        top3_accuracy = 100 * top3_correct.item() / total_examples
-
-        return loss_value, top1_accuracy, top3_accuracy
-
-    def _validate_epoch(self) -> tuple[float, float, float]:
+    def _validate_epoch(self) -> LEpochMetrics:
         """
         Evaluate the model on the validation set and calculate its average
-        loss and top-1 and top-3 accuracies.
+        losses and top-1 and top-3 accuracies.
 
         Returns:
-            A tuple containing the average validation loss, top-1 accuracy,
-            and top-3 accuracy, with accuracies expressed as percentages.
+            A tuple containing the average total, policy, and value losses,
+            followed by top-1 and top-3 accuracies as percentages.
         """
 
         self.model.eval()
 
-        total_examples = 0
-        total_loss = torch.zeros(1, device=self.device)
-        top1_correct = torch.zeros(1, device=self.device, dtype=torch.long)
-        top3_correct = torch.zeros(1, device=self.device, dtype=torch.long)
+        accumulator = LEpochAccumulator.create(self.device)
         total_batches = len(self.validation_loader)
 
         logger.info("Validation - %d batches", total_batches)
 
         with torch.inference_mode():
-            for batch_index, (inputs, targets) in enumerate(self.validation_loader, start=1):
-                inputs = inputs.to(self.device, non_blocking=True)
-                targets = targets.to(self.device, non_blocking=True)
+            for batch_index, batch in enumerate(self.validation_loader, 1):
+                batch = self._move_batch(batch)
+                loss, policy_loss, value_loss, policy_outputs = self._calculate_losses(batch)
+                inputs, move_targets, _ = batch
 
-                with torch.amp.autocast("cuda", torch.float16, self.device.type == "cuda"):
-                    outputs = self.model(inputs)
-                    loss = self.criterion(outputs, targets)
-
-                total_loss += loss.detach() * inputs.size(0)
-                total_examples += inputs.size(0)
-                top1_correct += outputs.topk(1, dim=1).indices.eq(targets.view(-1, 1)).sum()
-                top3_correct += outputs.topk(3, dim=1).indices.eq(targets.view(-1, 1)).sum()
+                accumulator.update(LEpochBatch(
+                    loss,
+                    policy_loss,
+                    value_loss,
+                    policy_outputs,
+                    move_targets,
+                    inputs.size(0)
+                ))
 
                 logger.info(
                     "Validation batch %d/%d (%d examples)",
                     batch_index,
                     total_batches,
-                    total_examples,
+                    accumulator.total_examples,
                 )
 
-        if total_examples == 0:
-            raise ValueError("LDataLoader contains no examples.")
-
-        loss_value = (total_loss / total_examples).item()
-        top1_accuracy = 100 * top1_correct.item() / total_examples
-        top3_accuracy = 100 * top3_correct.item() / total_examples
-
-        return loss_value, top1_accuracy, top3_accuracy
+        return LEpochMetrics.from_accumulator(accumulator)

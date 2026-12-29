@@ -16,10 +16,10 @@ def train_model(epochs: int, resume: bool = False) -> None:
     training_loader, validation_loader = LDataLoader.create()
     trainer = LTrainer(model, training_loader, validation_loader)
 
-    if resume:
-        trainer.train(epochs, *LCheckpoint.load(
-            "latest", model,
-            trainer.optimizer, trainer.device, trainer.scaler
-        ))
-    else:
-        trainer.train(epochs)
+    state = (
+        LCheckpoint.load("latest", model, trainer.optimizer, trainer.device, trainer.scaler)
+        if resume
+        else None
+    )
+
+    trainer.train(epochs, state)

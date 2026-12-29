@@ -6,6 +6,23 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from levi_roseman.training.trainer import LTrainer
+from levi_roseman.training.checkpoint import LTrainingState
+
+
+class PolicyValueModel(nn.Module):
+    """Lightweight model matching the trainer's policy and value contract."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.flatten = nn.Flatten()
+        self.policy_head = nn.Linear(67 * 8 * 8, 4672)
+        self.value_head = nn.Linear(67 * 8 * 8, 1)
+
+    def forward(self, inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        flattened = self.flatten(inputs)
+        policy = self.policy_head(flattened)
+        value = self.value_head(flattened).squeeze(-1)
+        return policy, value
 
 
 class TestLTrainer(TestCase):
@@ -15,15 +32,16 @@ class TestLTrainer(TestCase):
         """Initialize a lightweight model and DataLoaders for testing."""
 
         # Create a small model that follows the expected input/output contract.
-        self.model = nn.Sequential(nn.Flatten(), nn.Linear(67 * 8 * 8, 4672))
+        self.model = PolicyValueModel()
 
         # Generate synthetic chess positions and corresponding move IDs.
         inputs = torch.randn(16, 67, 8, 8)
-        targets = torch.randint(0, 4672, (16,))
+        move_targets = torch.randint(0, 4672, (16,))
+        outcome_targets = torch.randn(16)
 
         # Create separate training and validation DataLoaders.
-        self.training_loader = DataLoader(TensorDataset(inputs, targets), batch_size=4)
-        self.validation_loader = DataLoader(TensorDataset(inputs, targets), batch_size=4)
+        self.training_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), batch_size=4)
+        self.validation_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), batch_size=4)
 
         self.trainer = LTrainer(self.model, self.training_loader, self.validation_loader)
 
@@ -36,7 +54,7 @@ class TestLTrainer(TestCase):
             for parameter in self.model.parameters()
         ]
 
-        loss, top1, top3 = self.trainer._train_epoch()
+        metrics = self.trainer._train_epoch()
 
         # At least one parameter should change after training.
         self.assertTrue(any(
@@ -44,12 +62,12 @@ class TestLTrainer(TestCase):
             for initial, current in zip(initial_parameters, self.model.parameters())
         ))
 
-        self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
-        self.assertGreaterEqual(loss, 0.0)
-        self.assertGreaterEqual(top1, 0.0)
-        self.assertLessEqual(top1, 100.0)
-        self.assertGreaterEqual(top3, top1)
-        self.assertLessEqual(top3, 100.0)
+        self.assertTrue(torch.isfinite(torch.tensor(metrics.loss)).item())
+        self.assertGreaterEqual(metrics.loss, 0.0)
+        self.assertGreaterEqual(metrics.top1_accuracy, 0.0)
+        self.assertLessEqual(metrics.top1_accuracy, 100.0)
+        self.assertGreaterEqual(metrics.top3_accuracy, metrics.top1_accuracy)
+        self.assertLessEqual(metrics.top3_accuracy, 100.0)
 
     def test_validate_epoch(self) -> None:
         """Verify that validation returns a valid loss without updating parameters."""
@@ -60,18 +78,18 @@ class TestLTrainer(TestCase):
             for parameter in self.model.parameters()
         ]
 
-        loss, top1, top3 = self.trainer._validate_epoch()
+        metrics = self.trainer._validate_epoch()
 
         # Ensure validation leaves all model parameters unchanged.
         for initial, current in zip(initial_parameters, self.model.parameters()):
             self.assertTrue(torch.equal(initial, current))
 
-        self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
-        self.assertGreaterEqual(loss, 0.0)
-        self.assertGreaterEqual(top1, 0.0)
-        self.assertLessEqual(top1, 100.0)
-        self.assertGreaterEqual(top3, top1)
-        self.assertLessEqual(top3, 100.0)
+        self.assertTrue(torch.isfinite(torch.tensor(metrics.loss)).item())
+        self.assertGreaterEqual(metrics.loss, 0.0)
+        self.assertGreaterEqual(metrics.top1_accuracy, 0.0)
+        self.assertLessEqual(metrics.top1_accuracy, 100.0)
+        self.assertGreaterEqual(metrics.top3_accuracy, metrics.top1_accuracy)
+        self.assertLessEqual(metrics.top3_accuracy, 100.0)
 
     @patch("levi_roseman.training.trainer.LCheckpoint.save")
     def test_train(self, mock_save) -> None:
@@ -79,14 +97,14 @@ class TestLTrainer(TestCase):
 
         epochs = 3
 
-        training_losses, validation_losses = self.trainer.train(epochs)
+        state = self.trainer.train(epochs)
 
-        # Ensure both loss histories contain the expected number of entries.
-        self.assertEqual(len(training_losses), epochs)
-        self.assertEqual(len(validation_losses), epochs)
+        self.assertIsInstance(state, LTrainingState)
+        self.assertEqual(state.last_epoch, epochs - 1)
+        self.assertEqual(len(state.training_losses), epochs)
+        self.assertEqual(len(state.validation_losses), epochs)
 
-        # Ensure all recorded losses are finite.
-        for loss in training_losses + validation_losses:
+        for loss in state.training_losses + state.validation_losses:
             self.assertTrue(torch.isfinite(torch.tensor(loss)).item())
 
         # Each epoch saves a latest checkpoint.
@@ -97,7 +115,11 @@ class TestLTrainer(TestCase):
         """Verify that empty DataLoaders raise an appropriate error."""
 
         # Replace both loaders with empty datasets.
-        empty_dataset = TensorDataset(torch.empty(0, 67, 8, 8), torch.empty(0, dtype=torch.long))
+        empty_dataset = TensorDataset(
+            torch.empty(0, 67, 8, 8),
+            torch.empty(0, dtype=torch.long),
+            torch.empty(0),
+        )
         empty_loader = DataLoader(empty_dataset, batch_size=4)
 
         self.trainer.training_loader = empty_loader

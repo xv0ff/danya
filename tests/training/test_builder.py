@@ -17,14 +17,16 @@ TEST_PGN_DATA_1 = """\
 [Event "Game 1"]
 [White "gothamchess"]
 [Black "opponent"]
+[Result "1-0"]
 
-1. e4 e5 2. d4 *
+1. e4 e5 2. d4 1-0
 
 [Event "Game 2"]
 [White "gothamchess"]
 [Black "opponent"]
+[Result "1/2-1/2"]
 
-1. d4 *
+1. d4 1/2-1/2
 """
 
 
@@ -32,6 +34,7 @@ TEST_PGN_DATA_2 = """\
 [Event "Game 2"]
 [White "gothamchess"]
 [Black "opponent"]
+[Result "1-0"]
 
 1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 5. Nf3 Nf6 6. Ng1 Ng8 \
 7. Nf3 Nf6 8. Ng1 Ng8 9. Nf3 Nf6 10. Ng1 Ng8 11. Nf3 Nf6 12. Ng1 Ng8 \
@@ -41,37 +44,39 @@ TEST_PGN_DATA_2 = """\
 31. Nf3 Nf6 32. Ng1 Ng8 33. Nf3 Nf6 34. Ng1 Ng8 35. Nf3 Nf6 36. Ng1 Ng8 \
 37. Nf3 Nf6 38. Ng1 Ng8 39. Nf3 Nf6 40. Ng1 Ng8 41. Nf3 Nf6 42. Ng1 Ng8 \
 43. Nf3 Nf6 44. Ng1 Ng8 45. Nf3 Nf6 46. Ng1 Ng8 47. Nf3 Nf6 48. Ng1 Ng8 \
-49. Nf3 Nf6 50. Ng1 Ng8 51. Nf3 Nf6 *
+49. Nf3 Nf6 50. Ng1 Ng8 51. Nf3 Nf6 1-0
 """
 
 
 class TestDatasetBuilder(TestCase):
     """Tests for building the training and validation datasets."""
 
-    def _parse_examples(self, game: chess.pgn.Game) -> list[tuple[torch.Tensor, int]]:
+    def _parse_examples(self, game: chess.pgn.Game) -> list[tuple[torch.Tensor, int, float]]:
         """Parse a game and immediately encode each yielded board."""
 
         examples = []
         builder = LDatasetBuilder("training")
 
-        for board, move_id in LDatasetBuilder._parse_game(game):
+        for board, move_id, outcome in LDatasetBuilder._parse_game(game):
             tensor = torch.zeros((67, 8, 8), dtype=torch.float32)
             builder._encode_board(board, tensor)
-            examples.append((tensor, move_id))
+            examples.append((tensor, move_id, outcome))
 
         return examples
 
     def test_parse_game(self) -> None:
         """Test converting a game's mainline moves into training examples."""
 
-        pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. e4 e5 2. d4 d5 *'
+        pgn = '[White "gothamchess"]\n[Black "opponent"]\n[Result "1-0"]\n\n1. e4 e5 2. d4 d5 1-0'
         game = chess.pgn.read_game(StringIO(pgn))
         examples = self._parse_examples(game)
 
         self.assertEqual(len(examples), 2)
 
-        first_tensor, first_move = examples[0]
-        second_tensor, second_move = examples[1]
+        first_tensor, first_move, first_outcome = examples[0]
+        second_tensor, second_move, second_outcome = examples[1]
+        self.assertEqual(first_outcome, 1.0)
+        self.assertEqual(second_outcome, 1.0)
 
         self.assertEqual(first_tensor.shape, (67, 8, 8))
         self.assertEqual(second_tensor.shape, (67, 8, 8))
@@ -115,7 +120,7 @@ class TestDatasetBuilder(TestCase):
     def test_parse_game_halfmove_clock(self) -> None:
         """Test normalizing the halfmove clock."""
 
-        pgn = '[White "gothamchess"]\n[Black "opponent"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. e4 *'
+        pgn = '[White "gothamchess"]\n[Black "opponent"]\n[Result "1-0"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. e4 1-0'
         game = chess.pgn.read_game(StringIO(pgn))
         examples = self._parse_examples(game)
 
@@ -135,7 +140,7 @@ class TestDatasetBuilder(TestCase):
     def test_parse_game_black_player(self) -> None:
         """Test extracting examples when GothamChess plays Black."""
 
-        pgn = '[White "opponent"]\n[Black "gothamchess"]\n\n1. e4 e5 2. d4 *'
+        pgn = '[White "opponent"]\n[Black "gothamchess"]\n[Result "1-0"]\n\n1. e4 e5 2. d4 1-0'
         game = chess.pgn.read_game(StringIO(pgn))
         examples = list(LDatasetBuilder._parse_game(game))
 
@@ -146,6 +151,7 @@ class TestDatasetBuilder(TestCase):
         expected = MoveEncoder.encode(chess.Move.from_uci("e7e5"), board)
 
         self.assertEqual(examples[0][1], expected)
+        self.assertEqual(examples[0][2], 0.0)
 
     def test_parse_game_missing_player(self) -> None:
         """Test rejecting a game that does not contain GothamChess."""
@@ -188,13 +194,15 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(chunk_paths[0].name, "training-0000000000000000.pt")
             self.assertEqual(chunk_paths[1].name, "training-0000000000000001.pt")
 
-            first_boards, first_labels = torch.load(chunk_paths[0], weights_only=True)
-            second_boards, second_labels = torch.load(chunk_paths[1], weights_only=True)
+            first_boards, first_labels, first_outcomes = torch.load(chunk_paths[0], weights_only=True)
+            second_boards, second_labels, second_outcomes = torch.load(chunk_paths[1], weights_only=True)
 
             self.assertEqual(first_boards.shape, (2, 67, 8, 8))
             self.assertEqual(first_labels.shape, (2,))
             self.assertEqual(second_boards.shape, (1, 67, 8, 8))
             self.assertEqual(second_labels.shape, (1,))
+            self.assertEqual(first_outcomes.shape, (2,))
+            self.assertEqual(second_outcomes.shape, (1,))
 
             with (tensors_path / "metadata.json").open("r", encoding="utf-8",) as file:
                 metadata = json.load(file)
@@ -276,11 +284,12 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(len(training_files), 1)
             self.assertEqual(len(validation_files), 1)
 
-            training_boards, training_labels = torch.load(training_files[0], weights_only=True)
-            validation_boards, validation_labels = torch.load(validation_files[0], weights_only=True)
+            training_boards, training_labels, training_outcomes = torch.load(training_files[0], weights_only=True)
+            validation_boards, validation_labels, validation_outcomes = torch.load(validation_files[0], weights_only=True)
 
             self.assertEqual(training_boards.shape[0] + validation_boards.shape[0], 3)
             self.assertEqual(training_labels.shape[0] + validation_labels.shape[0], 3)
+            self.assertEqual(training_outcomes.shape[0] + validation_outcomes.shape[0], 3)
 
             with (tensors_path / "metadata.json").open("r", encoding="utf-8",) as file:
                 metadata = json.load(file)
@@ -302,11 +311,11 @@ class TestDatasetBuilder(TestCase):
             ):
                 LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
-                _, first_training_labels = torch.load(
+                _, first_training_labels, _ = torch.load(
                     min(tensors_path.glob("training-*.pt")),
                     weights_only=True,
                 )
-                _, first_validation_labels = torch.load(
+                _, first_validation_labels, _ = torch.load(
                     min(tensors_path.glob("validation-*.pt")),
                     weights_only=True,
                 )
@@ -316,11 +325,11 @@ class TestDatasetBuilder(TestCase):
 
                 LDatasetBuilder.build(validation_ratio=0.5, seed=42)
 
-                _, second_training_labels = torch.load(
+                _, second_training_labels, _ = torch.load(
                     min(tensors_path.glob("training-*.pt")),
                     weights_only=True,
                 )
-                _, second_validation_labels = torch.load(
+                _, second_validation_labels, _ = torch.load(
                     min(tensors_path.glob("validation-*.pt")),
                     weights_only=True,
                 )

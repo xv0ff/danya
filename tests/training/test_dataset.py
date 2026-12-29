@@ -47,12 +47,13 @@ class TestDataset(unittest.TestCase):
 
     @staticmethod
     def _write_chunk(filename: str, values: list[int]) -> None:
-        """Write a serialized chunk containing boards and labels."""
+        """Write a serialized chunk containing boards, labels, and outcomes."""
 
         boards = torch.tensor([[[value]] for value in values], dtype=torch.float32)
         labels = torch.tensor(values, dtype=torch.long)
+        outcomes = torch.tensor([value / 100 for value in values], dtype=torch.float32)
 
-        torch.save((boards, labels), dataset_module.TENSORS_PATH / filename)
+        torch.save((boards, labels, outcomes), dataset_module.TENSORS_PATH / filename)
 
     def _write_metadata(self, metadata: dict) -> None:
         """Write test dataset metadata."""
@@ -72,10 +73,11 @@ class TestDataset(unittest.TestCase):
 
         dataset = LDataset("training")
 
-        board, label = dataset[0]
+        board, label, outcome = dataset[0]
 
         self.assertEqual(board.item(), 10)
         self.assertEqual(label.item(), 10)
+        torch.testing.assert_close(outcome, torch.tensor(0.1))
 
     def test_getitem_chunk_boundary(self) -> None:
         """Test retrieving examples across chunk boundaries."""
@@ -99,7 +101,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([0, 1])
-        labels = [label.item() for _, label in examples]
+        labels = [label.item() for _, label, _ in examples]
 
         self.assertEqual(labels, [10, 20])
 
@@ -109,7 +111,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([-2, -1])
-        labels = [label.item() for _, label in examples]
+        labels = [label.item() for _, label, _ in examples]
 
         self.assertEqual(labels, [70, 80])
 
@@ -119,7 +121,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([6, 0, 3, -1])
-        labels = [label.item() for _, label in examples]
+        labels = [label.item() for _, label, _ in examples]
 
         self.assertEqual(labels, [80, 10, 40, 80])
         self.assertEqual(len(examples), 4)

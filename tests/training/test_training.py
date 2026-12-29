@@ -2,6 +2,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from levi_roseman.training.training import train_model
+from levi_roseman.training.checkpoint import LTrainingState
 
 
 class TestTrainModel(TestCase):
@@ -25,7 +26,7 @@ class TestTrainModel(TestCase):
 
         trainer_instance = mock_trainer.return_value
         self.assertEqual(mock_trainer.call_args.args[1:], loaders)
-        trainer_instance.train.assert_called_once_with(epochs)
+        trainer_instance.train.assert_called_once_with(epochs, None)
 
     @patch("levi_roseman.training.training.LDataLoader.create")
     @patch("levi_roseman.training.training.LCheckpoint.load")
@@ -34,10 +35,10 @@ class TestTrainModel(TestCase):
         """Test that training resumes using the latest checkpoint."""
 
         epochs = 5
-        checkpoint_data = (10, [1.2, 1.0], [1.3, 1.1], 1.1)
+        checkpoint_state = LTrainingState(10, [1.2, 1.0], [1.3, 1.1], 1.1)
 
         mock_create.return_value = ("training_loader", "validation_loader")
-        mock_load.return_value = checkpoint_data
+        mock_load.return_value = checkpoint_state
 
         train_model(epochs, resume=True)
 
@@ -46,7 +47,7 @@ class TestTrainModel(TestCase):
         self.assertEqual(mock_load.call_args.args[0], "latest")
 
         trainer_instance = mock_trainer.return_value
-        trainer_instance.train.assert_called_once_with(epochs, *checkpoint_data)
+        trainer_instance.train.assert_called_once_with(epochs, checkpoint_state)
 
     @patch("levi_roseman.training.training.LDataLoader.create")
     @patch("levi_roseman.training.training.LCheckpoint.load")

@@ -20,8 +20,9 @@ class TestLDataLoader(TestCase):
 
         boards = torch.randn(10, 67, 8, 8)
         moves = torch.randint(0, 100, (10,))
+        outcomes = torch.randn(10)
 
-        dataset = TensorDataset(boards, moves)
+        dataset = TensorDataset(boards, moves, outcomes)
         dataset._chunk_sizes = [10]
         return dataset
 
@@ -118,20 +119,22 @@ class TestLDataLoader(TestCase):
         """Verify that batches contain tensors with the expected shapes."""
 
         loader = LDataLoader(self.dataset, 4, num_workers=0)
-        boards, moves = next(iter(loader))
+        boards, moves, outcomes = next(iter(loader))
 
         self.assertEqual(boards.shape, (4, 67, 8, 8))
         self.assertEqual(moves.shape, (4,))
+        self.assertEqual(outcomes.shape, (4,))
 
     def test_batch_contents(self) -> None:
         """Verify that batching preserves the original dataset values."""
 
         loader = LDataLoader(self.dataset, 10, False, num_workers=0)
-        boards, moves = next(iter(loader))
-        expected_boards, expected_moves = self.dataset[:]
+        boards, moves, outcomes = next(iter(loader))
+        expected_boards, expected_moves, expected_outcomes = self.dataset[:]
 
         self.assertTrue(torch.equal(boards, expected_boards))
         self.assertTrue(torch.equal(moves, expected_moves))
+        self.assertTrue(torch.equal(outcomes, expected_outcomes))
 
     def test_last_batch_size(self) -> None:
         """Verify that the final batch contains remaining examples."""

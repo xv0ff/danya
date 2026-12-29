@@ -32,11 +32,11 @@ PIECE_LAYER_MAP = {
     (chess.KING, chess.BLACK): 11,
 }
 
-# A training example consists of a board position and its encoded move label.
-type LTrainingExample = tuple[torch.Tensor, int]
+# A training example consists of a board, encoded move, and game outcome.
+type LTrainingExample = tuple[chess.Board, int, float]
 
-# A training chunk consists of board tensors and corresponding move labels.
-type LTrainingChunk = tuple[torch.Tensor, torch.Tensor]
+# A training chunk consists of board tensors, move labels, and outcome labels.
+type LTrainingChunk = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
 
 
 class LDatasetBuilder:
@@ -56,6 +56,7 @@ class LDatasetBuilder:
         # Allocate chunk storage lazily when the first example arrives.
         self._boards: torch.Tensor | None = None
         self._labels: torch.Tensor | None = None
+        self._outcomes: torch.Tensor | None = None
 
         self._metadata = {"total_examples": 0, "chunks": []}
 
@@ -134,13 +135,15 @@ class LDatasetBuilder:
         # Clear the cache for the next game.
         self._cache.clear()
 
-        for board, move_id in self._parse_game(game):
+        for board, move_id, outcome in self._parse_game(game):
             if self._boards is None:
                 self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.float32)
                 self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
+                self._outcomes = torch.empty(MAX_CHUNK_SIZE, dtype=torch.float32)
 
             self._encode_board(board, self._boards[self._count])
             self._labels[self._count] = move_id
+            self._outcomes[self._count] = outcome
             self._count += 1
 
             if self._count == MAX_CHUNK_SIZE:
@@ -154,6 +157,7 @@ class LDatasetBuilder:
 
         assert self._boards is not None
         assert self._labels is not None
+        assert self._outcomes is not None
 
         filename = f"{self._dataset_name}-{self._batch:016d}.pt"
         filepath = TENSORS_PATH / filename
@@ -162,11 +166,13 @@ class LDatasetBuilder:
         if self._count == MAX_CHUNK_SIZE:
             boards = self._boards
             labels = self._labels
+            outcomes = self._outcomes
         else:
             boards = self._boards[:self._count].clone()
             labels = self._labels[:self._count].clone()
+            outcomes = self._outcomes[:self._count].clone()
 
-        torch.save((boards, labels), filepath)
+        torch.save((boards, labels, outcomes), filepath)
 
         self._metadata["total_examples"] += self._count
         self._metadata["chunks"].append({
@@ -211,11 +217,12 @@ class LDatasetBuilder:
             game: PGN game to convert.
 
         Yields:
-            Board tensors and their corresponding encoded move labels.
+            Board positions, encoded move labels, and game outcome targets.
         """
 
         board = game.board()
 
+        result = game.headers.get("Result")
         white = game.headers.get("White", "").lower()
         black = game.headers.get("Black", "").lower()
 
@@ -226,10 +233,21 @@ class LDatasetBuilder:
         else:
             raise ValueError("Invalid PGN.")
 
+        if result == "*":
+            return
+        elif result == "1-0":
+            outcome = 1.0 if player_color == chess.WHITE else 0.0
+        elif result == "0-1":
+            outcome = 0.0 if player_color == chess.WHITE else 1.0
+        elif result == "1/2-1/2":
+            outcome = 0.5
+        else:
+            raise ValueError("Invalid game result.")
+
         for move in game.mainline_moves():
             if board.turn == player_color:
                 move_id = MoveEncoder.encode(move, board)
-                yield board, move_id
+                yield board, move_id, outcome
 
             board.push(move)
 

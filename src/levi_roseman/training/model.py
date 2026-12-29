@@ -22,25 +22,38 @@ class LModel(nn.Module):
             ResidualBlock(64),
             ResidualBlock(64),
             ResidualBlock(64),
-            ResidualBlock(64),
+            ResidualBlock(64)
+        )
+
+        self.value_head = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(4096, 256),
+            nn.ReLU(True),
+            nn.Linear(256, 1),
+            nn.Tanh()
         )
 
         self.policy_head = nn.Conv2d(64, 73, 1)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Return move prediction logits for a batch of chess positions.
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Return move prediction logits and position value estimates.
 
         Args:
             x: Encoded chessboard tensors with shape (B, 67, 8, 8).
 
         Returns:
-            Move prediction logits with shape (B, 4672).
+            A tuple containing:
+                - Policy logits with shape (B, 4672).
+                - Value predictions with shape (B,).
         """
 
         x = F.relu(self.bn(self.conv(x)))
         x = self.residual_trunk(x)
-        x = self.policy_head(x)
-        x = x.permute(0, 2, 3, 1)
-        x = x.reshape(x.shape[0], 4672)
 
-        return x
+        policy = self.policy_head(x)
+        policy = policy.permute(0, 2, 3, 1)
+        policy = policy.reshape(policy.shape[0], 4672)
+        value = self.value_head(x).squeeze(-1)
+
+        return policy, value
