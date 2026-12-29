@@ -5,8 +5,8 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from levi_roseman.training.trainer import LTrainer
 from levi_roseman.training.checkpoint import LTrainingState
+from levi_roseman.training.trainer import LTrainer
 
 
 class PolicyValueModel(nn.Module):

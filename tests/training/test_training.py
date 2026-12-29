@@ -1,8 +1,8 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from levi_roseman.training.training import train_model
 from levi_roseman.training.checkpoint import LTrainingState
+from levi_roseman.training.training import train_model
 
 
 class TestTrainModel(TestCase):
