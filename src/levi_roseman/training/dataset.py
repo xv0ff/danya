@@ -107,6 +107,7 @@ class LDataset(Dataset):
             for index in indices
         ]
 
+        # Retrieve contiguous examples with a single tensor slice when possible.
         if any(
             index < 0 or index >= self._total_examples
             for index in normalized_indices
@@ -125,12 +126,14 @@ class LDataset(Dataset):
             local_start = normalized_indices[0] - chunk_start
             local_end = local_start + len(normalized_indices)
 
+            # Use the fast path only when the entire batch belongs to one chunk.
             if local_start >= 0 and local_end <= self._chunk_sizes[chunk_index]:
                 boards, labels = self._load_chunk(chunk_index)
                 batch_boards = boards[local_start:local_end]
                 batch_labels = labels[local_start:local_end]
                 return list(zip(batch_boards, batch_labels))
 
+        # Group remaining indices by chunk to minimize chunk-loading operations.
         examples: list[LTrainingChunk | None] = [None] * len(indices)
         groups: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
 
@@ -139,6 +142,7 @@ class LDataset(Dataset):
             chunk_start = (0 if chunk_index == 0 else self._chunk_ends[chunk_index - 1])
             groups[chunk_index].append((position, index - chunk_start))
 
+        # Retrieve examples chunk by chunk while preserving their original positions.
         for chunk_index, positions_and_indices in groups.items():
             boards, labels = self._load_chunk(chunk_index)
 
