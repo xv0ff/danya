@@ -6,7 +6,6 @@ from random import Random
 import chess
 import chess.pgn
 import torch
-import torch.nn.functional as F
 
 from levi_roseman.ingestion.writer import PGN_PATH
 from levi_roseman.training.move_encoder import MoveEncoder
