@@ -99,6 +99,27 @@ class TestDataset(unittest.TestCase):
 
         self.assertEqual(dataset[6][1].item(), 80)
 
+    def test_getitems_preserves_order_across_chunks(self) -> None:
+        """Test batched retrieval loads chunks once and preserves index order."""
+
+        dataset = LDataset("training")
+
+        examples = dataset.__getitems__([6, 0, 3, -1])
+        labels = [label.item() for _, label in examples]
+
+        self.assertEqual(labels, [80, 10, 40, 80])
+        self.assertEqual(len(examples), 4)
+
+    def test_getitems_loads_each_chunk_once(self) -> None:
+        """Test batched retrieval does not reload a shared chunk."""
+
+        dataset = LDataset("training")
+
+        with patch.object(dataset_module.torch, "load", wraps=torch.load) as mock_load:
+            dataset.__getitems__([0, 1])
+
+        mock_load.assert_called_once()
+
     def test_chunk_is_cached(self) -> None:
         """Test that accessing the same chunk does not load it twice."""
 

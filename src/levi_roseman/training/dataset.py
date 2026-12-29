@@ -1,20 +1,18 @@
 import json
 from bisect import bisect_right
 from itertools import accumulate
+from collections import defaultdict
 
 import torch
 from torch.utils.data import Dataset
 
 from levi_roseman.training.builder import TENSORS_PATH, LTrainingChunk
 
-# Maximum number of chunks to keep in memory.
-DEFAULT_MAX_CACHE_SIZE = 4
-
 
 class LDataset(Dataset):
     """Memory-mapped, on-demand dataset for serialized chess chunks."""
 
-    def __init__(self, dataset_name: str, max_cache_size: int = DEFAULT_MAX_CACHE_SIZE) -> None:
+    def __init__(self, dataset_name: str) -> None:
         """Initialize the dataset using chunk metadata.
 
         Args:
@@ -85,6 +83,41 @@ class LDataset(Dataset):
         local_index = index - chunk_start
 
         return boards[local_index], labels[local_index]
+
+    def __getitems__(self, indices: list[int]) -> list[tuple[torch.Tensor, torch.Tensor]]:
+        """Retrieve multiple board and label pairs by global dataset indices.
+
+        Args:
+            indices: Global indices of the requested examples.
+
+        Returns:
+            A list of board and label tensor pairs in the requested order.
+        """
+
+        examples: list[LTrainingChunk | None] = [None] * len(indices)
+        groups: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
+
+        for position, index in enumerate(indices):
+            if index < 0:
+                index += self._total_examples
+
+            if index < 0 or index >= self._total_examples:
+                raise IndexError("Dataset index out of range")
+
+            chunk_index = bisect_right(self._chunk_ends, index)
+            chunk_start = (0 if chunk_index == 0 else self._chunk_ends[chunk_index - 1])
+            groups[chunk_index].append((position, index - chunk_start))
+
+        for chunk_index, positions_and_indices in groups.items():
+            boards, labels = self._load_chunk(chunk_index)
+
+            for position, local_index in positions_and_indices:
+                examples[position] = (boards[local_index], labels[local_index])
+
+        if any(example is None for example in examples):
+            raise RuntimeError("Failed to retrieve one or more dataset examples.")
+
+        return examples
 
     def __len__(self) -> int:
         return self._total_examples
