@@ -1,7 +1,7 @@
 import json
 from bisect import bisect_right
-from itertools import accumulate
 from collections import defaultdict
+from itertools import accumulate, pairwise
 
 import torch
 from torch.utils.data import Dataset
@@ -115,7 +115,7 @@ class LDataset(Dataset):
 
         is_contiguous = all(
             next_index == index + 1
-            for index, next_index in zip(normalized_indices, normalized_indices[1:])
+            for index, next_index in pairwise(normalized_indices)
         )
 
         if is_contiguous:
