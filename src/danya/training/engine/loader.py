@@ -1,17 +1,15 @@
 import torch
 from torch.utils.data import DataLoader
 
-from danya.training.batch_sampler import LBatchSampler
-from danya.training.dataset import LDataset
-
-# Default number of training examples processed in each batch.
-DEFAULT_BATCH_SIZE = 256
-
-# Default number of workers used to process each batch.
-DEFAULT_NUM_WORKERS = 4
-
-# Default number of batches to prepare in advance.
-DEFAULT_PREFETCH_FACTOR = 2
+from danya.config import (
+    DEFAULT_BATCH_SIZE,
+    DEFAULT_NUM_WORKERS,
+    DEFAULT_PREFETCH_FACTOR,
+    TRAINING_SPLIT,
+    VALIDATION_SPLIT,
+)
+from danya.training.data.dataset import LDataset
+from danya.training.engine.batch_sampler import LBatchSampler
 
 
 class LDataLoader(DataLoader):
@@ -36,8 +34,8 @@ class LDataLoader(DataLoader):
         """
 
         pin_memory = torch.cuda.is_available()
-        training_dataset = LDataset("training")
-        validation_dataset = LDataset("validation")
+        training_dataset = LDataset(TRAINING_SPLIT)
+        validation_dataset = LDataset(VALIDATION_SPLIT)
 
         training_sampler = LBatchSampler(training_dataset, batch_size, True)
         validation_sampler = LBatchSampler(validation_dataset, batch_size, False)

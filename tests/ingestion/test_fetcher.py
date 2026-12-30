@@ -1,12 +1,14 @@
 from datetime import UTC, datetime
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import httpx
 
+from danya.config import CHESSCOM_BASE_URL
 from danya.ingestion.fetcher import LGameFetcher
 
-PROFILE_URL = "/pub/player/gothamchess"
+PROFILE_URL = urlsplit(CHESSCOM_BASE_URL).path
 GAMES_URL = PROFILE_URL + "/games"
 
 MOCK_DATA_200 = {

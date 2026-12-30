@@ -1,9 +1,10 @@
 import logging
 
-from danya.training.checkpoint import LCheckpoint
-from danya.training.loader import LDataLoader
-from danya.training.model import LModel
-from danya.training.trainer import LTrainer
+from danya.config import LATEST_CHECKPOINT_NAME
+from danya.training.engine.checkpoint import LCheckpoint
+from danya.training.engine.loader import LDataLoader
+from danya.training.engine.trainer import LTrainer
+from danya.training.models.model import LModel
 
 
 def train_model(epochs: int, resume: bool = False) -> None:
@@ -17,7 +18,13 @@ def train_model(epochs: int, resume: bool = False) -> None:
     trainer = LTrainer(model, training_loader, validation_loader)
 
     state = (
-        LCheckpoint.load("latest", model, trainer.optimizer, trainer.device, trainer.scaler)
+        LCheckpoint.load(
+            LATEST_CHECKPOINT_NAME,
+            model,
+            trainer.optimizer,
+            trainer.device,
+            trainer.scaler,
+        )
         if resume
         else None
     )

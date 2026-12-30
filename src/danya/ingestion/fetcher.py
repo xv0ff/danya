@@ -4,11 +4,11 @@ from typing import Self
 
 from httpx import Client
 
+from danya.config import CHESSCOM_BASE_URL
+
 
 class LGameFetcher:
     """Fetch Danya's chess games from the Chess.com Public API."""
-
-    BASE_URL = "https://api.chess.com/pub/player/danielnaroditsky"
 
     def __init__(self, client: Client | None = None) -> None:
         """
@@ -22,7 +22,7 @@ class LGameFetcher:
         self._client = client or Client(
             headers={"User-Agent": "xv0ff/6.7"},
             follow_redirects=True,
-            timeout=10.0
+            timeout=10.0,
         )
 
     def fetch_games(self) -> Iterator[str]:
@@ -39,7 +39,9 @@ class LGameFetcher:
         end_year, end_month = now.year, now.month
 
         while (start_year, start_month) <= (end_year, end_month):
-            res = self._client.get(f"{self.BASE_URL}/games/{start_year}/{start_month:02d}")
+            res = self._client.get(
+                f"{CHESSCOM_BASE_URL}/games/{start_year}/{start_month:02d}"
+            )
             res.raise_for_status()
 
             for game in res.json()["games"]:
@@ -60,7 +62,7 @@ class LGameFetcher:
             A tuple containing the account creation year and month.
         """
 
-        res = self._client.get(self.BASE_URL)
+        res = self._client.get(CHESSCOM_BASE_URL)
         res.raise_for_status()
         join_date = datetime.fromtimestamp(res.json()["joined"], tz=UTC)
         return (join_date.year, join_date.month)

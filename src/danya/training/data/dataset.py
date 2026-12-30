@@ -6,7 +6,8 @@ from itertools import accumulate, pairwise
 import torch
 from torch.utils.data import Dataset
 
-from danya.training.builder import TENSORS_PATH, LTrainingChunk
+from danya.config import TENSORS_METADATA_FILENAME, TENSORS_PATH
+from danya.training.data.builder import LTrainingChunk
 
 
 class LDataset(Dataset):
@@ -21,7 +22,7 @@ class LDataset(Dataset):
             max_cache_size: Maximum number of chunks to cache.
         """
 
-        metadata_path = TENSORS_PATH / "metadata.json"
+        metadata_path = TENSORS_PATH / TENSORS_METADATA_FILENAME
         with metadata_path.open("r", encoding="utf-8") as file:
             metadata = json.load(file)[dataset_name]
 

@@ -7,7 +7,7 @@ import torch
 from torch import nn
 from torch.optim import AdamW
 
-from danya.training.checkpoint import LCheckpoint, LTrainingState
+from danya.training.engine.checkpoint import LCheckpoint, LTrainingState
 
 
 class TestCheckpoint(TestCase):
@@ -20,7 +20,7 @@ class TestCheckpoint(TestCase):
         self.checkpoints_path = Path(self.temp_dir.name)
 
         self.path_patcher = patch(
-            "danya.training.checkpoint.CHECKPOINTS_PATH",
+            "danya.training.engine.checkpoint.CHECKPOINTS_PATH",
             self.checkpoints_path,
         )
         self.path_patcher.start()

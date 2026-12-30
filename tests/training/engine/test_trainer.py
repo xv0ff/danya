@@ -5,8 +5,8 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from danya.training.checkpoint import LTrainingState
-from danya.training.trainer import LTrainer
+from danya.training.engine.checkpoint import LTrainingState
+from danya.training.engine.trainer import LTrainer
 
 
 class PolicyValueModel(nn.Module):
@@ -91,7 +91,7 @@ class TestLTrainer(TestCase):
         self.assertGreaterEqual(metrics.top3_accuracy, metrics.top1_accuracy)
         self.assertLessEqual(metrics.top3_accuracy, 100.0)
 
-    @patch("danya.training.trainer.LCheckpoint.save")
+    @patch("danya.training.engine.trainer.LCheckpoint.save")
     def test_train(self, mock_save) -> None:
         """Verify that training returns losses and saves checkpoints each epoch."""
 

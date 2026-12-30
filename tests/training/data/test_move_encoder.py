@@ -2,7 +2,7 @@ from unittest import TestCase
 
 import chess
 
-from danya.training.move_encoder import MoveEncoder
+from danya.training.data.move_encoder import MoveEncoder
 
 
 class TestMoveEncoder(TestCase):

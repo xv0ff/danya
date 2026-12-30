@@ -7,13 +7,18 @@ from torch.amp import GradScaler
 from torch.optim import AdamW
 from torch.utils.data import DataLoader
 
-from danya.training.checkpoint import LCheckpoint, LTrainingState
-
-# Relative weight of the value prediction loss in the total loss.
-VALUE_LOSS_WEIGHT = 0.25
-
-# Number of batches between log messages
-LOGGING_INTERVAL = 100
+from danya.config import (
+    ACCURACY_PERCENT_SCALE,
+    BEST_CHECKPOINT_NAME,
+    LATEST_CHECKPOINT_NAME,
+    LEARNING_RATE,
+    LOGGING_INTERVAL,
+    OUTCOME_SCALE,
+    TOP_K_ACCURACY,
+    VALUE_LOSS_WEIGHT,
+    WEIGHT_DECAY,
+)
+from danya.training.engine.checkpoint import LCheckpoint, LTrainingState
 
 # Batch of board inputs, move targets, and game outcome targets.
 LBatch = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
@@ -66,7 +71,7 @@ class LEpochAccumulator:
         self.total_value_loss += epoch_batch.value_loss.detach() * epoch_batch.batch_size
         self.total_examples += epoch_batch.batch_size
 
-        top3_predictions = epoch_batch.policy_outputs.topk(3, dim=1).indices
+        top3_predictions = epoch_batch.policy_outputs.topk(TOP_K_ACCURACY, dim=1).indices
         matches = top3_predictions.eq(epoch_batch.move_targets.unsqueeze(1))
         self.top1_correct += matches[:, :1].sum()
         self.top3_correct += matches.sum()
@@ -93,8 +98,8 @@ class LEpochMetrics:
             (accumulator.total_loss / accumulator.total_examples).item(),
             (accumulator.total_policy_loss / accumulator.total_examples).item(),
             (accumulator.total_value_loss / accumulator.total_examples).item(),
-            100 * accumulator.top1_correct.item() / accumulator.total_examples,
-            100 * accumulator.top3_correct.item() / accumulator.total_examples
+            ACCURACY_PERCENT_SCALE * accumulator.top1_correct.item() / accumulator.total_examples,
+            ACCURACY_PERCENT_SCALE * accumulator.top3_correct.item() / accumulator.total_examples
         )
 
 
@@ -115,7 +120,11 @@ class LTrainer:
         self.value_criterion = nn.MSELoss()
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.optimizer = AdamW(self.model.parameters(), lr=0.0005, weight_decay=0.01)
+        self.optimizer = AdamW(
+            self.model.parameters(),
+            lr=LEARNING_RATE,
+            weight_decay=WEIGHT_DECAY,
+        )
         self.scaler = GradScaler("cuda", enabled=self.device.type == "cuda")
 
         self.model.to(self.device)
@@ -128,8 +137,8 @@ class LTrainer:
         inputs = inputs.to(self.device, torch.float32, True)
         move_targets = move_targets.to(self.device, torch.long, True)
         outcome_targets = outcome_targets.to(self.device, torch.float32, True)
-        inputs[:, 65].div_(100)
-        outcome_targets.div_(100)
+        inputs[:, 65].div_(OUTCOME_SCALE)
+        outcome_targets.div_(OUTCOME_SCALE)
 
         return inputs, move_targets, outcome_targets
 
@@ -193,7 +202,7 @@ class LTrainer:
                 state.best_validation_policy_loss = validation_metrics.policy_loss
 
                 LCheckpoint.save(
-                    "best",
+                    BEST_CHECKPOINT_NAME,
                     self.model,
                     self.optimizer,
                     state,
@@ -206,7 +215,7 @@ class LTrainer:
                 )
 
             LCheckpoint.save(
-                "latest",
+                LATEST_CHECKPOINT_NAME,
                 self.model,
                 self.optimizer,
                 state,

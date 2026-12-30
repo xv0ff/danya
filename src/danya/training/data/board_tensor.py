@@ -3,7 +3,7 @@ from itertools import product
 import chess
 import numpy as np
 
-# Maps each piece type and color to its corresponding tensor layer.
+# Maps each piece type and color to its tensor layer.
 PIECE_LAYER_MAP = {
     (chess.PAWN, chess.WHITE): 0,
     (chess.KNIGHT, chess.WHITE): 1,
@@ -26,8 +26,14 @@ class BoardTensor:
     def __init__(self) -> None:
         """Initialize reusable buffers for board encoding and position history."""
 
-        self.last_board = np.zeros((12, 8, 8), dtype=np.uint8)
-        self.history = np.zeros((4, 12, 8, 8), dtype=np.uint8)
+        self.last_board = np.zeros(
+            (12, 8, 8),
+            dtype=np.uint8,
+        )
+        self.history = np.zeros(
+            (4, 12, 8, 8),
+            dtype=np.uint8,
+        )
         self.history_count = 0
         self.history_next = 0
 

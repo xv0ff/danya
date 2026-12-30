@@ -1,6 +1,4 @@
 import json
-from collections.abc import Iterable
-from pathlib import Path
 
 import chess
 import chess.pgn
@@ -8,15 +6,18 @@ import numpy as np
 import torch
 from numpy.random import default_rng
 
+from danya.config import (
+    DATASET_SEED,
+    MAX_CHUNK_SIZE,
+    TENSORS_METADATA_FILENAME,
+    TENSORS_PATH,
+    TRAINING_SPLIT,
+    VALIDATION_RATIO,
+    VALIDATION_SPLIT,
+)
 from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
-from danya.training.board_tensor import BoardTensor
-from danya.training.move_encoder import MoveEncoder
-
-# Maximum number of training examples to store in a single chunk.
-MAX_CHUNK_SIZE = 100_000
-
-# Directory where serialized position tensors and move labels are stored.
-TENSORS_PATH = Path("data/tensors")
+from danya.training.data.board_tensor import BoardTensor
+from danya.training.data.move_encoder import MoveEncoder
 
 # A training example consists of a board, encoded move, and game outcome.
 type LTrainingExample = tuple[chess.Board, int, float]
@@ -43,7 +44,11 @@ class LDatasetBuilder:
         self._metadata = {"total_examples": 0, "chunks": []}
 
     @classmethod
-    def build(cls, validation_ratio: float = 0.20, seed: int = 67) -> None:
+    def build(
+        cls,
+        validation_ratio: float = VALIDATION_RATIO,
+        seed: int = DATASET_SEED,
+    ) -> None:
         """
         Build training and validation datasets from PGN games.
 
@@ -66,8 +71,8 @@ class LDatasetBuilder:
         split_index = int(total_games * validation_ratio)
         training_indices = set(indices[split_index:])
 
-        training_builder = cls("training")
-        validation_builder = cls("validation")
+        training_builder = cls(TRAINING_SPLIT)
+        validation_builder = cls(VALIDATION_SPLIT)
 
         TENSORS_PATH.mkdir(parents=True, exist_ok=True)
 
@@ -166,7 +171,7 @@ class LDatasetBuilder:
         """Update the metadata file with information about this dataset split."""
 
         TENSORS_PATH.mkdir(parents=True, exist_ok=True)
-        metadata_path = TENSORS_PATH / "metadata.json"
+        metadata_path = TENSORS_PATH / TENSORS_METADATA_FILENAME
 
         if metadata_path.exists():
             with metadata_path.open("r", encoding="utf-8") as file:
@@ -183,7 +188,10 @@ class LDatasetBuilder:
         """Lazily allocate the NumPy arrays used to stage a chunk."""
 
         if self._boards is None:
-            self._boards = np.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=np.uint8)
+            self._boards = np.empty(
+                (MAX_CHUNK_SIZE, 67, 8, 8),
+                dtype=np.uint8,
+            )
             self._labels = np.empty(MAX_CHUNK_SIZE, dtype=np.int64)
             self._outcomes = np.empty(MAX_CHUNK_SIZE, dtype=np.int8)
 

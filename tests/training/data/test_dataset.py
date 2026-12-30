@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import torch
 
-import danya.training.dataset as dataset_module
-from danya.training.dataset import LDataset
+import danya.training.data.dataset as dataset_module
+from danya.training.data.dataset import LDataset
 
 TEST_METADATA = {
     "training": {

@@ -1,7 +1,8 @@
 import torch
 from torch import nn
 
-from danya.training.se_block import SEBlock
+from danya.config import MODEL_CONV_KERNEL_SIZE, SE_REDUCTION
+from danya.training.models.se_block import SEBlock
 
 
 class ResidualBlock(nn.Module):
@@ -12,11 +13,23 @@ class ResidualBlock(nn.Module):
 
         super().__init__()
 
-        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv1 = nn.Conv2d(
+            channels,
+            channels,
+            MODEL_CONV_KERNEL_SIZE,
+            padding=MODEL_CONV_KERNEL_SIZE // 2,
+            bias=False,
+        )
         self.bn1 = nn.BatchNorm2d(channels)
-        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1, bias=False)
+        self.conv2 = nn.Conv2d(
+            channels,
+            channels,
+            MODEL_CONV_KERNEL_SIZE,
+            padding=MODEL_CONV_KERNEL_SIZE // 2,
+            bias=False,
+        )
         self.bn2 = nn.BatchNorm2d(channels)
-        self.se = SEBlock(channels, 8)
+        self.se = SEBlock(channels, SE_REDUCTION)
         self.relu = nn.ReLU(inplace=True)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

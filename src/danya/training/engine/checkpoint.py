@@ -1,14 +1,11 @@
-import os
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import torch
 from torch import nn
 from torch.amp import GradScaler
 from torch.optim import Optimizer
 
-# Directory where checkpoints are stored.
-CHECKPOINTS_PATH = Path("data/checkpoints")
+from danya.config import CHECKPOINTS_PATH
 
 
 @dataclass

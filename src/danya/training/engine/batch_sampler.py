@@ -4,10 +4,8 @@ from math import ceil
 import torch
 from torch.utils.data import Sampler
 
-from danya.training.dataset import LDataset
-
-# Default number of batches per block.
-DEFAULT_BLOCK_BATCHES = 8
+from danya.config import DEFAULT_BLOCK_BATCHES
+from danya.training.data.dataset import LDataset
 
 
 class LBatchSampler(Sampler[list[int]]):

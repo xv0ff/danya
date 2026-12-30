@@ -1,16 +1,7 @@
 import json
-from pathlib import Path
 
+from danya.config import PGN_METADATA_PATH, PGN_PATH
 from danya.ingestion.fetcher import LGameFetcher
-
-# Directory containing downloaded PGN data and its metadata.
-RAW_PATH = Path("data/raw")
-
-# File where fetched games are stored in PGN format.
-PGN_PATH = RAW_PATH / "danya.pgn"
-
-# File containing metadata about the fetched games.
-PGN_METADATA_PATH = RAW_PATH / "metadata.json"
 
 
 def write_games() -> None:
