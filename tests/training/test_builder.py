@@ -75,8 +75,8 @@ class TestDatasetBuilder(TestCase):
 
         first_tensor, first_move, first_outcome = examples[0]
         second_tensor, second_move, second_outcome = examples[1]
-        self.assertEqual(first_outcome, 1.0)
-        self.assertEqual(second_outcome, 1.0)
+        self.assertEqual(first_outcome, 100)
+        self.assertEqual(second_outcome, 100)
 
         self.assertEqual(first_tensor.shape, (67, 8, 8))
         self.assertEqual(second_tensor.shape, (67, 8, 8))

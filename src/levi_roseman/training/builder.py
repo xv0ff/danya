@@ -139,7 +139,7 @@ class LDatasetBuilder:
             if self._boards is None:
                 self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.uint8)
                 self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
-                self._outcomes = torch.empty(MAX_CHUNK_SIZE, dtype=torch.float16)
+                self._outcomes = torch.empty(MAX_CHUNK_SIZE, dtype=torch.uint8)
 
             self._encode_board(board, self._boards[self._count])
             self._labels[self._count] = move_id
@@ -235,11 +235,11 @@ class LDatasetBuilder:
         if result == "*":
             return
         elif result == "1-0":
-            outcome = 1.0 if player_color == chess.WHITE else 0.0
+            outcome = 100 if player_color == chess.WHITE else 0
         elif result == "0-1":
-            outcome = 0.0 if player_color == chess.WHITE else 1.0
+            outcome = 0 if player_color == chess.WHITE else 100
         elif result == "1/2-1/2":
-            outcome = 0.5
+            outcome = 50
         else:
             raise ValueError("Invalid game result.")
 

@@ -123,9 +123,10 @@ class LTrainer:
         inputs, move_targets, outcome_targets = batch
 
         inputs = inputs.to(self.device, torch.float32, True)
-        move_targets = move_targets.to(self.device, torch.long, non_blocking=True)
+        move_targets = move_targets.to(self.device, torch.long, True)
         outcome_targets = outcome_targets.to(self.device, torch.float32, True)
         inputs[:, 65].div_(100)
+        outcome_targets.div_(100)
 
         return inputs, move_targets, outcome_targets
 
