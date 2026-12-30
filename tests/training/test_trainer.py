@@ -40,8 +40,8 @@ class TestLTrainer(TestCase):
         outcome_targets = torch.randn(16)
 
         # Create separate training and validation DataLoaders.
-        self.training_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), batch_size=4)
-        self.validation_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), batch_size=4)
+        self.training_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), 4)
+        self.validation_loader = DataLoader(TensorDataset(inputs, move_targets, outcome_targets), 4)
 
         self.trainer = LTrainer(self.model, self.training_loader, self.validation_loader)
 
@@ -96,7 +96,6 @@ class TestLTrainer(TestCase):
         """Verify that training returns losses and saves checkpoints each epoch."""
 
         epochs = 3
-
         state = self.trainer.train(epochs)
 
         self.assertIsInstance(state, LTrainingState)
@@ -118,9 +117,9 @@ class TestLTrainer(TestCase):
         empty_dataset = TensorDataset(
             torch.empty(0, 67, 8, 8),
             torch.empty(0, dtype=torch.long),
-            torch.empty(0),
+            torch.empty(0)
         )
-        empty_loader = DataLoader(empty_dataset, batch_size=4)
+        empty_loader = DataLoader(empty_dataset, 4)
 
         self.trainer.training_loader = empty_loader
         self.trainer.validation_loader = empty_loader

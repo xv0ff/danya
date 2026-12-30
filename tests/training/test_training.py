@@ -67,5 +67,5 @@ class TestTrainModel(TestCase):
             model,
             trainer_instance.optimizer,
             trainer_instance.device,
-            trainer_instance.scaler,
+            trainer_instance.scaler
         )
