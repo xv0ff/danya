@@ -18,8 +18,9 @@ class AuxiliaryHead(nn.Module):
         self.moved_piece = nn.Linear(64, 12)
         self.captured_piece = nn.Linear(64, 13)
         self.gives_check = nn.Linear(64, 1)
-        self.from_square = nn.Conv2d(64, 1, kernel_size=1)
-        self.to_square = nn.Conv2d(64, 1, kernel_size=1)
+        self.from_square = nn.Conv2d(64, 1, 1)
+        self.to_square = nn.Conv2d(64, 1, 1)
+        self.legal_moves = nn.Linear(64, 4672)
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         x = self.shared(x)
@@ -31,4 +32,5 @@ class AuxiliaryHead(nn.Module):
             "gives_check": self.gives_check(pooled),
             "from_square": self.from_square(x).flatten(1),
             "to_square": self.to_square(x).flatten(1),
+            "legal_moves": self.legal_moves(pooled)
         }
