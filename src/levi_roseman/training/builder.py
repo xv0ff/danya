@@ -177,7 +177,7 @@ class LDatasetBuilder:
         metadata[self._dataset_name] = self._metadata
 
         with metadata_path.open("w", encoding="utf-8") as file:
-            json.dump(metadata, file, indent=4)
+            json.dump(metadata, file)
 
     def _ensure_buffers(self) -> None:
         """Lazily allocate the NumPy arrays used to stage a chunk."""
