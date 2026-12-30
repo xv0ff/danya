@@ -99,7 +99,6 @@ class LDataset(Dataset):
             Board, move-label, and outcome-label tuples in the requested order.
         """
 
-
         if not indices:
             return []
 

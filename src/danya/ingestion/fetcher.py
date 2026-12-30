@@ -39,9 +39,7 @@ class LGameFetcher:
         end_year, end_month = now.year, now.month
 
         while (start_year, start_month) <= (end_year, end_month):
-            res = self._client.get(
-                f"{CHESSCOM_BASE_URL}/games/{start_year}/{start_month:02d}"
-            )
+            res = self._client.get(f"{CHESSCOM_BASE_URL}/games/{start_year}/{start_month:02d}")
             res.raise_for_status()
 
             for game in res.json()["games"]:

@@ -44,11 +44,7 @@ class LDatasetBuilder:
         self._metadata = {"total_examples": 0, "chunks": []}
 
     @classmethod
-    def build(
-        cls,
-        validation_ratio: float = VALIDATION_RATIO,
-        seed: int = DATASET_SEED,
-    ) -> None:
+    def build(cls, validation_ratio: float = VALIDATION_RATIO, seed: int = DATASET_SEED) -> None:
         """
         Build training and validation datasets from PGN games.
 

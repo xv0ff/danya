@@ -1,4 +1,3 @@
-
 import torch
 from torch import nn
 
@@ -17,62 +16,26 @@ class AuxiliaryHead(nn.Module):
         super().__init__()
 
         self.shared = nn.Sequential(
-            nn.Conv2d(
-                channels,
-                MODEL_CHANNELS,
-                kernel_size=MODEL_POINTWISE_KERNEL_SIZE,
-                bias=False,
-            ),
+            nn.Conv2d(channels, MODEL_CHANNELS, MODEL_POINTWISE_KERNEL_SIZE, bias=False),
             nn.BatchNorm2d(MODEL_CHANNELS),
-            nn.ReLU(inplace=True),
+            nn.ReLU(inplace=True)
         )
 
         self.pool = nn.AdaptiveAvgPool2d(MODEL_POINTWISE_KERNEL_SIZE)
 
         # Move characteristics
         self.moved_piece = nn.Linear(MODEL_CHANNELS, 12)
-        self.captured_piece = nn.Linear(
-            MODEL_CHANNELS,
-            AUXILIARY_CAPTURED_PIECE_CLASSES,
-        )
+        self.captured_piece = nn.Linear(MODEL_CHANNELS, AUXILIARY_CAPTURED_PIECE_CLASSES)
         self.gives_check = nn.Linear(MODEL_CHANNELS, 1)
-        self.from_square = nn.Conv2d(
-            MODEL_CHANNELS,
-            1,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
-        self.to_square = nn.Conv2d(
-            MODEL_CHANNELS,
-            1,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
-        self.legal_moves = nn.Conv2d(
-            MODEL_CHANNELS,
-            73,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
+        self.from_square = nn.Conv2d(MODEL_CHANNELS, 1, MODEL_POINTWISE_KERNEL_SIZE)
+        self.to_square = nn.Conv2d(MODEL_CHANNELS, 1, MODEL_POINTWISE_KERNEL_SIZE)
+        self.legal_moves = nn.Conv2d(MODEL_CHANNELS, 73, MODEL_POINTWISE_KERNEL_SIZE)
 
         # Board understanding
-        self.attacked_squares = nn.Conv2d(
-            MODEL_CHANNELS,
-            AUXILIARY_BINARY_CLASSES,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
-        self.defended_squares = nn.Conv2d(
-            MODEL_CHANNELS,
-            AUXILIARY_BINARY_CLASSES,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
-        self.is_pinned = nn.Conv2d(
-            MODEL_CHANNELS,
-            AUXILIARY_BINARY_CLASSES,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
-        self.is_passed_pawn = nn.Conv2d(
-            MODEL_CHANNELS,
-            AUXILIARY_BINARY_CLASSES,
-            MODEL_POINTWISE_KERNEL_SIZE,
-        )
+        self.attacked_squares = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
+        self.defended_squares = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
+        self.is_pinned = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
+        self.is_passed_pawn = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
 
         # Positional understanding
         self.material_balance = nn.Linear(MODEL_CHANNELS, 1)

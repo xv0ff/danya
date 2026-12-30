@@ -26,14 +26,8 @@ class BoardTensor:
     def __init__(self) -> None:
         """Initialize reusable buffers for board encoding and position history."""
 
-        self.last_board = np.zeros(
-            (12, 8, 8),
-            dtype=np.uint8,
-        )
-        self.history = np.zeros(
-            (4, 12, 8, 8),
-            dtype=np.uint8,
-        )
+        self.last_board = np.zeros((12, 8, 8), dtype=np.uint8)
+        self.history = np.zeros((4, 12, 8, 8), dtype=np.uint8)
         self.history_count = 0
         self.history_next = 0
 

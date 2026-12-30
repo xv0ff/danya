@@ -26,13 +26,14 @@ class LModel(nn.Module):
             MODEL_CHANNELS,
             MODEL_CONV_KERNEL_SIZE,
             padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False,
+            bias=False
         )
         self.bn = nn.BatchNorm2d(MODEL_CHANNELS)
 
-        self.residual_trunk = nn.Sequential(
-            *(ResidualBlock(MODEL_CHANNELS) for _ in range(RESIDUAL_BLOCK_COUNT))
-        )
+        self.residual_trunk = nn.Sequential(*(
+            ResidualBlock(MODEL_CHANNELS)
+            for _ in range(RESIDUAL_BLOCK_COUNT)
+        ))
 
         self.policy_head = nn.Sequential(
             nn.Conv2d(
@@ -40,7 +41,7 @@ class LModel(nn.Module):
                 MODEL_CHANNELS,
                 MODEL_CONV_KERNEL_SIZE,
                 padding=MODEL_CONV_KERNEL_SIZE // 2,
-                bias=False,
+                bias=False
             ),
             nn.BatchNorm2d(MODEL_CHANNELS),
             nn.ReLU(True),
@@ -49,10 +50,7 @@ class LModel(nn.Module):
 
         self.value_head = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(
-                MODEL_CHANNELS * 8 * 8,
-                MODEL_VALUE_HIDDEN_SIZE,
-            ),
+            nn.Linear(MODEL_CHANNELS * 8 * 8, MODEL_VALUE_HIDDEN_SIZE),
             nn.ReLU(True),
             nn.Linear(MODEL_VALUE_HIDDEN_SIZE, 1),
             nn.Tanh()
@@ -60,10 +58,7 @@ class LModel(nn.Module):
 
         self.auxiliary_head = AuxiliaryHead(MODEL_CHANNELS)
 
-    def forward(
-        self,
-        x: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
         """
         Return policy logits, position values, and auxiliary predictions.
 

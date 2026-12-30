@@ -18,7 +18,7 @@ class ResidualBlock(nn.Module):
             channels,
             MODEL_CONV_KERNEL_SIZE,
             padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False,
+            bias=False
         )
         self.bn1 = nn.BatchNorm2d(channels)
         self.conv2 = nn.Conv2d(
@@ -26,7 +26,7 @@ class ResidualBlock(nn.Module):
             channels,
             MODEL_CONV_KERNEL_SIZE,
             padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False,
+            bias=False
         )
         self.bn2 = nn.BatchNorm2d(channels)
         self.se = SEBlock(channels, SE_REDUCTION)
