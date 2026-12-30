@@ -2,8 +2,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from levi_roseman.training.residual_block import ResidualBlock
-from levi_roseman.training.auxiliary_head import AuxiliaryHead
+from danya.training.residual_block import ResidualBlock
+from danya.training.auxiliary_head import AuxiliaryHead
 
 
 class LModel(nn.Module):

@@ -4,7 +4,7 @@ from math import ceil
 import torch
 from torch.utils.data import Sampler
 
-from levi_roseman.training.dataset import LDataset
+from danya.training.dataset import LDataset
 
 # Default number of batches per block.
 DEFAULT_BLOCK_BATCHES = 8

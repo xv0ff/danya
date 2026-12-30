@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import httpx
 
-from levi_roseman.ingestion.fetcher import LGameFetcher
+from danya.ingestion.fetcher import LGameFetcher
 
 PROFILE_URL = "/pub/player/gothamchess"
 GAMES_URL = PROFILE_URL + "/games"
@@ -27,7 +27,7 @@ class TestGameFetcher(TestCase):
         transport = httpx.MockTransport(handler)
 
         with (
-            patch("levi_roseman.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
+            patch("danya.ingestion.fetcher.datetime", wraps=datetime) as mock_datetime,
             httpx.Client(transport=transport) as client,
             LGameFetcher(client=client) as fetcher,
         ):

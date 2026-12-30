@@ -9,8 +9,8 @@ import chess
 import chess.pgn
 import torch
 
-from levi_roseman.training import builder
-from levi_roseman.training.builder import LDatasetBuilder
+from danya.training import builder
+from danya.training.builder import LDatasetBuilder
 
 PGN_DATA = """\
 [Event "White game"]

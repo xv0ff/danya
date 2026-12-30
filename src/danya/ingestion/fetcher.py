@@ -6,9 +6,9 @@ from httpx import Client
 
 
 class LGameFetcher:
-    """Fetch Levi's chess games from the Chess.com Public API."""
+    """Fetch Danya's chess games from the Chess.com Public API."""
 
-    BASE_URL = "https://api.chess.com/pub/player/gothamchess"
+    BASE_URL = "https://api.chess.com/pub/player/danielnaroditsky"
 
     def __init__(self, client: Client | None = None) -> None:
         """
@@ -27,7 +27,7 @@ class LGameFetcher:
 
     def fetch_games(self) -> Iterator[str]:
         """
-        Fetch and yield Levi's games as PGN strings, starting from their
+        Fetch and yield Danya's games as PGN strings, starting from their
         Chess.com account creation month and continuing through the current month.
 
         Yields:

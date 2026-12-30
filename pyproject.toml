@@ -1,7 +1,7 @@
 [project]
-name = "levi-roseman"
+name = "danya"
 version = "0.1.0"
-description = "rook rook rook rook rook rook rook rook rook rook rook rook rook rook"
+description = "In honor of Daniel Naroditsky."
 readme = "README.md"
 authors = [
     { name = "xv0ff", email = "jdsapasap@gmail.com" }
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-levi-roseman = "levi_roseman:main"
+danya = "danya:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

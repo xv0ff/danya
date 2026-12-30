@@ -4,8 +4,8 @@ from unittest.mock import call, patch
 import torch
 from torch.utils.data import Sampler, TensorDataset
 
-from levi_roseman.training.batch_sampler import LBatchSampler
-from levi_roseman.training.loader import DEFAULT_BATCH_SIZE, LDataLoader
+from danya.training.batch_sampler import LBatchSampler
+from danya.training.loader import DEFAULT_BATCH_SIZE, LDataLoader
 
 
 class TestLDataLoader(TestCase):
@@ -62,7 +62,7 @@ class TestLDataLoader(TestCase):
         validation_dataset = self._create_test_dataset()
 
         with patch(
-            "levi_roseman.training.loader.LDataset",
+            "danya.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ) as mock_dataset:
             training_loader, validation_loader = LDataLoader.create(4, num_workers=0)
@@ -83,7 +83,7 @@ class TestLDataLoader(TestCase):
 
         self.assertEqual(mock_dataset.call_count, 2)
 
-    @patch("levi_roseman.training.loader.torch.cuda.is_available", return_value=True)
+    @patch("danya.training.loader.torch.cuda.is_available", return_value=True)
     def test_create_enables_pin_memory_on_cuda(self, mock_cuda_available) -> None:
         """Enable pinned memory for both loaders when CUDA is available."""
 
@@ -91,7 +91,7 @@ class TestLDataLoader(TestCase):
         validation_dataset = self._create_test_dataset()
 
         with patch(
-            "levi_roseman.training.loader.LDataset",
+            "danya.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=0)
@@ -107,7 +107,7 @@ class TestLDataLoader(TestCase):
         validation_dataset = self._create_test_dataset()
 
         with patch(
-            "levi_roseman.training.loader.LDataset",
+            "danya.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=0)
@@ -154,7 +154,7 @@ class TestLDataLoader(TestCase):
         validation_dataset = self._create_test_dataset()
 
         with patch(
-            "levi_roseman.training.loader.LDataset",
+            "danya.training.loader.LDataset",
             side_effect=[training_dataset, validation_dataset],
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=2)

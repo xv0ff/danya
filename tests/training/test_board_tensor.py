@@ -3,7 +3,7 @@ import unittest
 import chess
 import numpy as np
 
-from levi_roseman.training.board_tensor import PIECE_LAYER_MAP, BoardTensor
+from danya.training.board_tensor import PIECE_LAYER_MAP, BoardTensor
 
 
 class TestBoardTensor(unittest.TestCase):

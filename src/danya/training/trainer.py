@@ -7,7 +7,7 @@ from torch.amp import GradScaler
 from torch.optim import AdamW
 from torch.utils.data import DataLoader
 
-from levi_roseman.training.checkpoint import LCheckpoint, LTrainingState
+from danya.training.checkpoint import LCheckpoint, LTrainingState
 
 # Relative weight of the value prediction loss in the total loss.
 VALUE_LOSS_WEIGHT = 0.25

@@ -2,7 +2,7 @@ import unittest
 
 import torch
 
-from levi_roseman.training.residual_block import ResidualBlock
+from danya.training.residual_block import ResidualBlock
 
 
 class TestResidualBlock(unittest.TestCase):

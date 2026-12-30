@@ -1,16 +1,16 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from levi_roseman.training.checkpoint import LTrainingState
-from levi_roseman.training.training import train_model
+from danya.training.checkpoint import LTrainingState
+from danya.training.training import train_model
 
 
 class TestTrainModel(TestCase):
     """Tests for the training orchestration function."""
 
-    @patch("levi_roseman.training.training.LDataLoader.create")
-    @patch("levi_roseman.training.training.LCheckpoint.load")
-    @patch("levi_roseman.training.training.LTrainer")
+    @patch("danya.training.training.LDataLoader.create")
+    @patch("danya.training.training.LCheckpoint.load")
+    @patch("danya.training.training.LTrainer")
     def test_fresh_training(self, mock_trainer, mock_load, mock_create):
         """Test that a fresh training run initializes and trains the model."""
 
@@ -28,9 +28,9 @@ class TestTrainModel(TestCase):
         self.assertEqual(mock_trainer.call_args.args[1:], loaders)
         trainer_instance.train.assert_called_once_with(epochs, None)
 
-    @patch("levi_roseman.training.training.LDataLoader.create")
-    @patch("levi_roseman.training.training.LCheckpoint.load")
-    @patch("levi_roseman.training.training.LTrainer")
+    @patch("danya.training.training.LDataLoader.create")
+    @patch("danya.training.training.LCheckpoint.load")
+    @patch("danya.training.training.LTrainer")
     def test_resume_training(self, mock_trainer, mock_load, mock_create):
         """Test that training resumes using the latest checkpoint."""
 
@@ -49,9 +49,9 @@ class TestTrainModel(TestCase):
         trainer_instance = mock_trainer.return_value
         trainer_instance.train.assert_called_once_with(epochs, checkpoint_state)
 
-    @patch("levi_roseman.training.training.LDataLoader.create")
-    @patch("levi_roseman.training.training.LCheckpoint.load")
-    @patch("levi_roseman.training.training.LTrainer")
+    @patch("danya.training.training.LDataLoader.create")
+    @patch("danya.training.training.LCheckpoint.load")
+    @patch("danya.training.training.LTrainer")
     def test_resume_loads_optimizer_and_device(self, mock_trainer, mock_load, mock_create):
         """Test that checkpoint loading receives the correct model, optimizer, and device."""
 

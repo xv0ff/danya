@@ -2,7 +2,7 @@ from unittest import TestCase
 
 import torch
 
-from levi_roseman.training.batch_sampler import LBatchSampler
+from danya.training.batch_sampler import LBatchSampler
 
 
 class StubDataset:

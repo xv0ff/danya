@@ -9,7 +9,7 @@ from torch.optim import Optimizer
 
 # Directory where checkpoints are stored.
 CHECKPOINTS_PATH = Path(
-    os.environ.get("LEVI_ROSEMAN_CHECKPOINTS_DIR", "data/checkpoints")
+    os.environ.get("DANYA_CHECKPOINTS_DIR", "data/checkpoints")
 )
 
 

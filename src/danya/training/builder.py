@@ -8,9 +8,9 @@ import numpy as np
 import torch
 from numpy.random import default_rng
 
-from levi_roseman.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
-from levi_roseman.training.board_tensor import BoardTensor
-from levi_roseman.training.move_encoder import MoveEncoder
+from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
+from danya.training.board_tensor import BoardTensor
+from danya.training.move_encoder import MoveEncoder
 
 # Maximum number of training examples to store in a single chunk.
 MAX_CHUNK_SIZE = 100_000

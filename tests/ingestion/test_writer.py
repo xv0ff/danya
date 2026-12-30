@@ -4,11 +4,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from levi_roseman.ingestion.writer import PGN_METADATA_PATH, PGN_PATH, write_games
+from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH, write_games
 
 
 class TestWriteGames(TestCase):
-    @patch("levi_roseman.ingestion.writer.LGameFetcher")
+    @patch("danya.ingestion.writer.LGameFetcher")
     def test_write_games(self, mock_fetcher) -> None:
         """Test fetching games and writing them to a PGN file."""
 
@@ -22,8 +22,8 @@ class TestWriteGames(TestCase):
             metadata_path = Path(temp_dir) / PGN_METADATA_PATH
 
             with (
-                patch("levi_roseman.ingestion.writer.PGN_PATH", path),
-                patch("levi_roseman.ingestion.writer.PGN_METADATA_PATH", metadata_path),
+                patch("danya.ingestion.writer.PGN_PATH", path),
+                patch("danya.ingestion.writer.PGN_METADATA_PATH", metadata_path),
             ):
                 write_games()
 
@@ -35,7 +35,7 @@ class TestWriteGames(TestCase):
         mock_fetcher_instance = mock_fetcher.return_value.__enter__.return_value
         mock_fetcher_instance.fetch_games.assert_called_once_with()
 
-    @patch("levi_roseman.ingestion.writer.LGameFetcher")
+    @patch("danya.ingestion.writer.LGameFetcher")
     def test_write_games_empty(self, mock_fetcher) -> None:
         """Test writing an empty PGN file when no games are returned."""
 
@@ -47,8 +47,8 @@ class TestWriteGames(TestCase):
             metadata_path = Path(temp_dir) / PGN_METADATA_PATH
 
             with (
-                patch("levi_roseman.ingestion.writer.PGN_PATH", path),
-                patch("levi_roseman.ingestion.writer.PGN_METADATA_PATH", metadata_path),
+                patch("danya.ingestion.writer.PGN_PATH", path),
+                patch("danya.ingestion.writer.PGN_METADATA_PATH", metadata_path),
             ):
                 write_games()
 

@@ -1,13 +1,13 @@
 import json
 from pathlib import Path
 
-from levi_roseman.ingestion.fetcher import LGameFetcher
+from danya.ingestion.fetcher import LGameFetcher
 
 # Directory containing downloaded PGN data and its metadata.
 RAW_PATH = Path("data/raw")
 
 # File where fetched games are stored in PGN format.
-PGN_PATH = RAW_PATH / "levi-roseman.pgn"
+PGN_PATH = RAW_PATH / "danya.pgn"
 
 # File containing metadata about the fetched games.
 PGN_METADATA_PATH = RAW_PATH / "metadata.json"
@@ -15,7 +15,7 @@ PGN_METADATA_PATH = RAW_PATH / "metadata.json"
 
 def write_games() -> None:
     """
-    Fetch Levi's Chess.com games and write them to a PGN file.
+    Fetch Danya's Chess.com games and write them to a PGN file.
 
     Creates the parent directory if it does not exist. Existing file contents
     are overwritten. Games are written to PGN_PATH, separated by blank lines.

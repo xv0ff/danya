@@ -1,7 +1,7 @@
 import torch
 from torch import nn
 
-from levi_roseman.training.se_block import SEBlock
+from danya.training.se_block import SEBlock
 
 
 class ResidualBlock(nn.Module):

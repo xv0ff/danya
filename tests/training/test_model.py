@@ -2,7 +2,7 @@ from unittest import TestCase
 
 import torch
 
-from levi_roseman.training.model import LModel
+from danya.training.model import LModel
 
 
 class TestLModel(TestCase):

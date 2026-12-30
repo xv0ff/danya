@@ -1,8 +1,8 @@
 import torch
 from torch.utils.data import DataLoader
 
-from levi_roseman.training.batch_sampler import LBatchSampler
-from levi_roseman.training.dataset import LDataset
+from danya.training.batch_sampler import LBatchSampler
+from danya.training.dataset import LDataset
 
 # Default number of training examples processed in each batch.
 DEFAULT_BATCH_SIZE = 256
@@ -15,7 +15,7 @@ DEFAULT_PREFETCH_FACTOR = 2
 
 
 class LDataLoader(DataLoader):
-    """DataLoader for the Levi Roseman training and validation datasets."""
+    """DataLoader for the Danya training and validation datasets."""
 
     @staticmethod
     def create(

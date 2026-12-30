@@ -6,7 +6,7 @@ from itertools import accumulate, pairwise
 import torch
 from torch.utils.data import Dataset
 
-from levi_roseman.training.builder import TENSORS_PATH, LTrainingChunk
+from danya.training.builder import TENSORS_PATH, LTrainingChunk
 
 
 class LDataset(Dataset):
