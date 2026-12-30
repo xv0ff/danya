@@ -32,10 +32,6 @@ class LGameFetcher:
 
         Yields:
             PGN strings, one for each game returned by the API.
-
-        Raises:
-            httpx.HTTPStatusError: If an API request returns an unsuccessful status.
-            httpx.RequestError: If an HTTP request fails.
         """
 
         now = datetime.now(UTC)
@@ -62,10 +58,6 @@ class LGameFetcher:
 
         Returns:
             A tuple containing the account creation year and month.
-
-        Raises:
-            httpx.HTTPStatusError: If the API request returns an unsuccessful status.
-            httpx.RequestError: If the HTTP request fails.
         """
 
         res = self._client.get(self.BASE_URL)

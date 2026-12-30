@@ -1,8 +1,16 @@
+import json
 from pathlib import Path
 
 from levi_roseman.ingestion.fetcher import LGameFetcher
 
-PGN_PATH = Path("data/raw/levi-roseman.pgn")
+# Directory containing downloaded PGN data and its metadata.
+RAW_PATH = Path("data/raw")
+
+# File where fetched games are stored in PGN format.
+PGN_PATH = RAW_PATH / "levi-roseman.pgn"
+
+# File containing metadata about the fetched games.
+PGN_METADATA_PATH = RAW_PATH / "metadata.json"
 
 
 def write_games() -> None:
@@ -14,8 +22,14 @@ def write_games() -> None:
     """
 
     PGN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PGN_METADATA_PATH.parent.mkdir(parents=True, exist_ok=True)
 
+    total_games = 0
     with LGameFetcher() as fetcher, PGN_PATH.open("w", encoding="utf-8") as file:
         for game in fetcher.fetch_games():
             file.write(game)
             file.write("\n\n")
+            total_games += 1
+
+    with PGN_METADATA_PATH.open("w", encoding="utf-8") as file:
+        json.dump({ "total_games": total_games }, file)
