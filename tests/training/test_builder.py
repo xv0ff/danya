@@ -125,9 +125,9 @@ class TestDatasetBuilder(TestCase):
         examples = self._parse_examples(game)
 
         self.assertEqual(len(examples), 3)
-        self.assertTrue(torch.all(examples[0][0][65] == 0.0))
-        self.assertTrue(torch.all(examples[1][0][65] == 0.02))
-        self.assertTrue(torch.all(examples[2][0][65] == 0.04))
+        self.assertTrue(torch.all(examples[0][0][65] == 0))
+        self.assertTrue(torch.all(examples[1][0][65] == 2))
+        self.assertTrue(torch.all(examples[2][0][65] == 4))
 
     def test_parse_game_halfmove_clock_cap(self) -> None:
         """Test that the halfmove clock is capped at 100."""
@@ -135,7 +135,7 @@ class TestDatasetBuilder(TestCase):
         game = chess.pgn.read_game(StringIO(TEST_PGN_DATA_2))
         examples = self._parse_examples(game)
 
-        self.assertTrue(torch.all(examples[-1][0][65] == 1.0))
+        self.assertTrue(torch.all(examples[-1][0][65] == 100))
 
     def test_parse_game_black_player(self) -> None:
         """Test extracting examples when GothamChess plays Black."""
@@ -184,7 +184,7 @@ class TestDatasetBuilder(TestCase):
 
             with (
                 patch.object(builder, "TENSORS_PATH", tensors_path),
-                patch.object(builder, "MAX_CHUNK_SIZE", 2),
+                patch.object(builder, "MAX_CHUNK_SIZE", 2)
             ):
                 LDatasetBuilder("training").write_games(games)
 

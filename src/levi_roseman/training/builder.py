@@ -1,4 +1,5 @@
 import json
+from collections import deque
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from random import Random
@@ -50,8 +51,7 @@ class LDatasetBuilder:
         self._count = 0
         
         # Maintain a rolling history of the 5 most recent positions in the current game.
-        self._cache = []
-        self._cache_capacity = 5
+        self._cache: deque[torch.Tensor] = deque(maxlen=5)
 
         # Allocate chunk storage lazily when the first example arrives.
         self._boards: torch.Tensor | None = None
@@ -137,9 +137,9 @@ class LDatasetBuilder:
 
         for board, move_id, outcome in self._parse_game(game):
             if self._boards is None:
-                self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.float32)
+                self._boards = torch.empty((MAX_CHUNK_SIZE, 67, 8, 8), dtype=torch.uint8)
                 self._labels = torch.empty(MAX_CHUNK_SIZE, dtype=torch.long)
-                self._outcomes = torch.empty(MAX_CHUNK_SIZE, dtype=torch.float32)
+                self._outcomes = torch.empty(MAX_CHUNK_SIZE, dtype=torch.float16)
 
             self._encode_board(board, self._boards[self._count])
             self._labels[self._count] = move_id
@@ -210,7 +210,6 @@ class LDatasetBuilder:
     def _parse_game(game: chess.pgn.Game) -> Iterator[LTrainingExample]:
         """
         Yield board positions and encoded moves from a game's mainline.
-
         Only positions where GothamChess is the side to move are included.
 
         Args:
@@ -267,17 +266,11 @@ class LDatasetBuilder:
         tensor.zero_()
 
         # Encode piece placement.
-        for piece_type in chess.PIECE_TYPES:
-            for color in chess.COLORS:
-                layer = PIECE_LAYER_MAP[(piece_type, color)]
-                bitboard = board.pieces_mask(piece_type, color)
-
-                while bitboard:
-                    square = (bitboard & -bitboard).bit_length() - 1
-                    y = 7 - (square >> 3)
-                    x = square & 7
-                    tensor[layer, y, x] = 1
-                    bitboard &= bitboard - 1
+        for square, piece in board.piece_map().items():
+            layer = PIECE_LAYER_MAP[(piece.piece_type, piece.color)]
+            y = 7 - (square >> 3)
+            x = square & 7
+            tensor[layer, y, x] = 1
 
         # Encode turn, castling rights, and halfmove clock.
         tensor[60].fill_(board.turn)
@@ -285,7 +278,7 @@ class LDatasetBuilder:
         tensor[62].fill_(board.has_queenside_castling_rights(chess.WHITE))
         tensor[63].fill_(board.has_kingside_castling_rights(chess.BLACK))
         tensor[64].fill_(board.has_queenside_castling_rights(chess.BLACK))
-        tensor[65].fill_(min(board.halfmove_clock, 100) / 100)
+        tensor[65].fill_(min(board.halfmove_clock, 100))
 
         # Encode en passant.
         if board.ep_square is not None:
@@ -295,9 +288,6 @@ class LDatasetBuilder:
 
         # Cache the current position's piece-placement planes.
         self._cache.append(tensor[:12].clone())
-
-        if len(self._cache) > self._cache_capacity:
-            self._cache.pop(0)
 
         # Write historical piece-placement planes directly into the destination.
         start = 60 - len(self._cache) * 12

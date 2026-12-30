@@ -1,5 +1,6 @@
-from pathlib import Path
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import torch
 from torch import nn
@@ -7,7 +8,9 @@ from torch.amp import GradScaler
 from torch.optim import Optimizer
 
 # Directory where checkpoints are stored.
-CHECKPOINTS_PATH = Path("data/checkpoints")
+CHECKPOINTS_PATH = Path(
+    os.environ.get("LEVI_ROSEMAN_CHECKPOINTS_DIR", "data/checkpoints")
+)
 
 
 @dataclass
@@ -75,8 +78,8 @@ class LCheckpoint:
         )
 
         return LTrainingState(
-            last_epoch=checkpoint["epoch"],
-            training_losses=checkpoint["training_losses"],
-            validation_losses=checkpoint["validation_losses"],
-            best_validation_policy_loss=best_validation_policy_loss,
+            checkpoint["epoch"],
+            checkpoint["training_losses"],
+            checkpoint["validation_losses"],
+            best_validation_policy_loss
         )

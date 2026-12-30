@@ -52,7 +52,7 @@ class LEpochAccumulator:
             torch.zeros(1, device=device),
             torch.zeros(1, device=device),
             torch.zeros(1, device=device, dtype=torch.long),
-            torch.zeros(1, device=device, dtype=torch.long),
+            torch.zeros(1, device=device, dtype=torch.long)
         )
 
     def update(self, epoch_batch: LEpochBatch) -> None:
@@ -122,11 +122,12 @@ class LTrainer:
 
         inputs, move_targets, outcome_targets = batch
 
-        return (
-            inputs.to(self.device, non_blocking=True),
-            move_targets.to(self.device, non_blocking=True),
-            outcome_targets.to(self.device, non_blocking=True)
-        )
+        inputs = inputs.to(self.device, torch.float32, True)
+        move_targets = move_targets.to(self.device, torch.long, non_blocking=True)
+        outcome_targets = outcome_targets.to(self.device, torch.float32, True)
+        inputs[:, 65].div_(100)
+
+        return inputs, move_targets, outcome_targets
 
     def _calculate_losses(self, batch: LBatch) -> LLosses:
         """Run the model and calculate combined, policy, and value losses."""
