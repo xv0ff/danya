@@ -11,7 +11,10 @@ DEFAULT_BLOCK_BATCHES = 8
 
 
 class LBatchSampler(Sampler[list[int]]):
-    """Shuffle chunks, blocks, and examples within blocks."""
+    """
+    Generate batches with chunk-locality by shuffling chunks, blocks,
+    and batches while preserving contiguous sample order within each batch.
+    """
 
     def __init__(self, dataset: LDataset, batch_size: int, shuffle: bool = True) -> None:
         """Initialize a sampler that keeps batches within chunk-local blocks."""
