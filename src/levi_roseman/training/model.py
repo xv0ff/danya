@@ -3,6 +3,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from levi_roseman.training.residual_block import ResidualBlock
+from levi_roseman.training.auxiliary_head import AuxiliaryHead
 
 
 class LModel(nn.Module):
@@ -25,6 +26,13 @@ class LModel(nn.Module):
             ResidualBlock(64)
         )
 
+        self.policy_head = nn.Sequential(
+            nn.Conv2d(64, 64, 3, padding=1, bias=False),
+            nn.BatchNorm2d(64),
+            nn.ReLU(True),
+            nn.Conv2d(64, 73, 1)
+        )
+
         self.value_head = nn.Sequential(
             nn.Flatten(),
             nn.Linear(4096, 256),
@@ -33,9 +41,9 @@ class LModel(nn.Module):
             nn.Tanh()
         )
 
-        self.policy_head = nn.Conv2d(64, 73, 1)
+        self.auxiliary_head = AuxiliaryHead(64)
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """
         Return move prediction logits and position value estimates.
 
@@ -55,5 +63,6 @@ class LModel(nn.Module):
         policy = policy.permute(0, 2, 3, 1)
         policy = policy.reshape(policy.shape[0], 4672)
         value = self.value_head(x).squeeze(-1)
+        auxiliary = self.auxiliary_head(x)
 
-        return policy, value
+        return policy, value, auxiliary

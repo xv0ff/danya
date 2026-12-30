@@ -12,6 +12,9 @@ from levi_roseman.training.checkpoint import LCheckpoint, LTrainingState
 # Relative weight of the value prediction loss in the total loss.
 VALUE_LOSS_WEIGHT = 0.25
 
+# Number of batches between log messages
+LOGGING_INTERVAL = 100
+
 # Batch of board inputs, move targets, and game outcome targets.
 LBatch = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
 
@@ -249,12 +252,13 @@ class LTrainer:
                 inputs.size(0),
             ))
 
-            logger.info(
-                "Training batch %d/%d (%d examples)",
-                batch_index,
-                total_batches,
-                accumulator.total_examples,
-            )
+            if batch_index % LOGGING_INTERVAL == 0:
+                logger.info(
+                    "Training batch %d/%d (%d examples)",
+                    batch_index,
+                    total_batches,
+                    accumulator.total_examples,
+                )
 
         return LEpochMetrics.from_accumulator(accumulator)
 
@@ -290,11 +294,12 @@ class LTrainer:
                     inputs.size(0)
                 ))
 
-                logger.info(
-                    "Validation batch %d/%d (%d examples)",
-                    batch_index,
-                    total_batches,
-                    accumulator.total_examples,
-                )
+                if batch_index % LOGGING_INTERVAL == 0:
+                    logger.info(
+                        "Validation batch %d/%d (%d examples)",
+                        batch_index,
+                        total_batches,
+                        accumulator.total_examples,
+                    )
 
         return LEpochMetrics.from_accumulator(accumulator)

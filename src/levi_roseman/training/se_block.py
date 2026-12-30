@@ -10,28 +10,23 @@ class SEBlock(nn.Module):
 
         super().__init__()
 
-        hidden_channels = channels // reduction
+        hidden_channels = max(channels // reduction, 1)
 
         self.pool = nn.AdaptiveAvgPool2d(1)
         self.fc1 = nn.Linear(channels, hidden_channels)
-        self.relu = nn.ReLU(True)
-        self.fc2 = nn.Linear(hidden_channels, channels * 2)
+        self.relu = nn.ReLU(inplace=True)
+        self.fc2 = nn.Linear(hidden_channels, channels)
+        self.sigmoid = nn.Sigmoid()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         batch_size, channels, _, _ = x.shape
 
-        # Aggregate each channel into a single value.
-        out = self.pool(x).view(batch_size, channels)
-
-        # Generate channel-wise scale and bias parameters.
+        out = self.pool(x).flatten(1)
         out = self.fc1(out)
         out = self.relu(out)
         out = self.fc2(out)
+        out = self.sigmoid(out)
 
-        scale, bias = out.chunk(2, dim=1)
+        out = out.view(batch_size, channels, 1, 1)
 
-        # Reshape parameters for broadcasting across spatial dimensions.
-        scale = torch.sigmoid(scale).view(batch_size, channels, 1, 1)
-        bias = bias.view(batch_size, channels, 1, 1)
-
-        return scale * x + bias
+        return x * out
