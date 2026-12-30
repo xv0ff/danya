@@ -12,25 +12,19 @@ class ResidualBlock(nn.Module):
         """Initialize the convolutional and batch normalization layers."""
 
         super().__init__()
+        
+        padding = MODEL_CONV_KERNEL_SIZE // 2
 
-        self.conv1 = nn.Conv2d(
-            channels,
-            channels,
-            MODEL_CONV_KERNEL_SIZE,
-            padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False
-        )
+        # Learns spatial features through two convolutions while preserving the input dimensions.
+        self.conv1 = nn.Conv2d(channels, channels, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False)
         self.bn1 = nn.BatchNorm2d(channels)
-        self.conv2 = nn.Conv2d(
-            channels,
-            channels,
-            MODEL_CONV_KERNEL_SIZE,
-            padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False
-        )
+        self.conv2 = nn.Conv2d(channels, channels, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False)
         self.bn2 = nn.BatchNorm2d(channels)
+
+        # Recalibrates channel-wise feature responses using squeeze-and-excitation.
         self.se = SEBlock(channels, SE_REDUCTION)
-        self.relu = nn.ReLU(inplace=True)
+
+        self.relu = nn.ReLU(True)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """

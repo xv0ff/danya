@@ -21,33 +21,31 @@ class LModel(nn.Module):
 
         super().__init__()
 
-        self.conv = nn.Conv2d(
-            67,
-            MODEL_CHANNELS,
-            MODEL_CONV_KERNEL_SIZE,
-            padding=MODEL_CONV_KERNEL_SIZE // 2,
-            bias=False
-        )
+        padding = MODEL_CONV_KERNEL_SIZE // 2
+
+        # Projects the 67-channel board representation into the model's feature space,
+        # combining input planes into an initial set of spatial feature maps.
+        self.conv = nn.Conv2d(67, MODEL_CHANNELS, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False)
         self.bn = nn.BatchNorm2d(MODEL_CHANNELS)
 
+        # Extracts increasingly complex chess features through stacked residual blocks,
+        # using skip connections to preserve information and facilitate gradient flow.
         self.residual_trunk = nn.Sequential(*(
             ResidualBlock(MODEL_CHANNELS)
             for _ in range(RESIDUAL_BLOCK_COUNT)
         ))
 
+        # Uses a 3x3 convolution to capture local spatial relationships between
+        # board features before projecting them into 73 move planes.
         self.policy_head = nn.Sequential(
-            nn.Conv2d(
-                MODEL_CHANNELS,
-                MODEL_CHANNELS,
-                MODEL_CONV_KERNEL_SIZE,
-                padding=MODEL_CONV_KERNEL_SIZE // 2,
-                bias=False
-            ),
+            nn.Conv2d(MODEL_CHANNELS, MODEL_CHANNELS, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False),
             nn.BatchNorm2d(MODEL_CHANNELS),
             nn.ReLU(True),
             nn.Conv2d(MODEL_CHANNELS, 73, MODEL_POINTWISE_KERNEL_SIZE)
         )
 
+        # Aggregates spatial board features through flattening and fully connected
+        # layers to estimate the expected game outcome from the current player's perspective.
         self.value_head = nn.Sequential(
             nn.Flatten(),
             nn.Linear(MODEL_CHANNELS * 8 * 8, MODEL_VALUE_HIDDEN_SIZE),
@@ -56,6 +54,8 @@ class LModel(nn.Module):
             nn.Tanh()
         )
 
+        # Uses shared convolutional features and separate prediction branches to
+        # learn additional properties of the recorded move through auxiliary supervision.
         self.auxiliary_head = AuxiliaryHead(MODEL_CHANNELS)
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
