@@ -1,10 +1,12 @@
 import json
+from typing import TypedDict
 
 import chess
 import chess.pgn
 import numpy as np
 import torch
 from numpy.random import default_rng
+from numpy.typing import NDArray
 
 from danya.config import (
     DATASET_SEED,
@@ -16,14 +18,41 @@ from danya.config import (
     VALIDATION_SPLIT,
 )
 from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
+from danya.training.data.board_analyzer import LBoardAnalyzer, LTrainingTargets
 from danya.training.data.board_tensor import LBoardTensor
-from danya.training.data.move_encoder import MoveEncoder
 
-# A training example consists of a board, encoded move, and game outcome.
-type LTrainingExample = tuple[chess.Board, int, float]
+# A training example consists of a board position and its associated training targets.
+type LTrainingExample = tuple[chess.Board, LTrainingTargets]
 
-# A training chunk consists of board tensors, move labels, and outcome labels.
-type LTrainingChunk = tuple[torch.Tensor, torch.Tensor, torch.Tensor]
+# A training chunk contains batched tensors for board positions and their training targets.
+type LTrainingChunk = dict[str, torch.Tensor]
+
+# Maps each training target to its per-example shape and storage dtype.
+BUFFER_SPECS = {
+    "boards": ((67, 8, 8), np.uint8),
+    "policy": ((), np.uint16),
+    "value": ((), np.int8),
+    "moved_piece": ((), np.uint8),
+    "captured_piece": ((), np.uint8),
+    "gives_check": ((), np.bool_),
+    "from_square": ((), np.uint8),
+    "to_square": ((), np.uint8),
+    "legal_moves": ((4672,), np.uint8),
+    "attacked_squares": ((2, 8, 8), np.uint8),
+    "defended_squares": ((2, 8, 8), np.uint8),
+    "is_pinned": ((2, 8, 8), np.uint8),
+    "is_passed_pawn": ((2, 8, 8), np.uint8),
+    "material_balance": ((), np.int16)
+}
+
+# NumPy arrays used to stage training examples.
+LTrainingBuffers = TypedDict(
+    "LTrainingBuffers",
+    {
+        key: NDArray[dtype]
+        for key, (_, dtype) in BUFFER_SPECS.items()
+    }
+)
 
 
 class LDatasetBuilder:
@@ -36,9 +65,7 @@ class LDatasetBuilder:
         self._batch = 0
         self._count = 0
 
-        self._boards: np.ndarray | None = None
-        self._labels: np.ndarray | None = None
-        self._outcomes: np.ndarray | None = None
+        self._buffers: LTrainingBuffers | None = None
 
         self._current_board = LBoardTensor()
         self._metadata = {"total_examples": 0, "chunks": []}
@@ -105,9 +132,9 @@ class LDatasetBuilder:
         white = game.headers.get("White", "").lower()
         black = game.headers.get("Black", "").lower()
 
-        if white == "gothamchess":
+        if white == "danielnaroditsky":
             player_color = chess.WHITE
-        elif black == "gothamchess":
+        elif black == "danielnaroditsky":
             player_color = chess.BLACK
         else:
             raise ValueError("Invalid PGN.")
@@ -125,11 +152,10 @@ class LDatasetBuilder:
 
         for move in game.mainline_moves():
             if board.turn == player_color:
-                self._ensure_buffers()
+                targets = LBoardAnalyzer(board).export(move, outcome)
 
-                self._current_board.export(board, self._boards[self._count])
-                self._labels[self._count] = MoveEncoder.encode(move, board)
-                self._outcomes[self._count] = outcome
+                self._ensure_buffers()
+                self._write_buffers(board, targets)
                 self._count += 1
 
                 if self._count == MAX_CHUNK_SIZE:
@@ -144,18 +170,17 @@ class LDatasetBuilder:
         if self._count == 0:
             return
 
-        assert self._boards is not None
-        assert self._labels is not None
-        assert self._outcomes is not None
+        assert self._buffers is not None
 
         filename = f"{self._dataset_name}-{self._batch:016d}.pt"
         filepath = TENSORS_PATH / filename
 
-        boards = torch.from_numpy(self._boards[:self._count])
-        labels = torch.from_numpy(self._labels[:self._count])
-        outcomes = torch.from_numpy(self._outcomes[:self._count])
+        chunk: LTrainingChunk = {
+            key: torch.from_numpy(array[:self._count])
+            for key, array in self._buffers.items()
+        }
 
-        torch.save((boards, labels, outcomes), filepath)
+        torch.save(chunk, filepath)
 
         self._metadata["total_examples"] += self._count
         self._metadata["chunks"].append({"file": filename, "examples": self._count})
@@ -180,16 +205,28 @@ class LDatasetBuilder:
         with metadata_path.open("w", encoding="utf-8") as file:
             json.dump(metadata, file)
 
+    def _write_buffers(self, board: chess.Board, targets: LTrainingTargets) -> None:
+        """
+        Write the board and training targets into the current chunk.
+
+        Args:
+            board: Current chess position.
+            targets: Training targets extracted from the position.
+        """
+
+        self._current_board.export(board, self._buffers["boards"][self._count])
+
+        for target in targets:
+            self._buffers[target][self._count] = targets[target]
+
     def _ensure_buffers(self) -> None:
         """Lazily allocate the NumPy arrays used to stage a chunk."""
 
-        if self._boards is None:
-            self._boards = np.empty(
-                (MAX_CHUNK_SIZE, 67, 8, 8),
-                dtype=np.uint8,
-            )
-            self._labels = np.empty(MAX_CHUNK_SIZE, dtype=np.int64)
-            self._outcomes = np.empty(MAX_CHUNK_SIZE, dtype=np.int8)
+        if self._buffers is None:
+            self._buffers = {
+                key: np.empty((MAX_CHUNK_SIZE, *shape), dtype)
+                for key, (shape, dtype) in BUFFER_SPECS.items()
+            }
 
     def _finish(self) -> None:
         """Flush remaining examples and write dataset metadata."""

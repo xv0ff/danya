@@ -120,11 +120,7 @@ class LTrainer:
         self.value_criterion = nn.MSELoss()
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.optimizer = AdamW(
-            self.model.parameters(),
-            lr=LEARNING_RATE,
-            weight_decay=WEIGHT_DECAY,
-        )
+        self.optimizer = AdamW(self.model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
         self.scaler = GradScaler("cuda", enabled=self.device.type == "cuda")
 
         self.model.to(self.device)

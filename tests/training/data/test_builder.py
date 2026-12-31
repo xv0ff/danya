@@ -14,7 +14,7 @@ from danya.training.data.builder import LDatasetBuilder
 
 PGN_DATA = """\
 [Event "White game"]
-[White "gothamchess"]
+[White "danielnaroditsky"]
 [Black "opponent"]
 [Result "1-0"]
 
@@ -22,7 +22,7 @@ PGN_DATA = """\
 
 [Event "Black game"]
 [White "opponent"]
-[Black "gothamchess"]
+[Black "danielnaroditsky"]
 [Result "1-0"]
 
 1. e4 e5 2. d4 1-0
@@ -76,8 +76,13 @@ class TestDatasetBuilder(TestCase):
             self.assertEqual(first_pass.keys(), second_pass.keys())
 
             for filename, first_chunk in first_pass.items():
-                for first_tensor, second_tensor in zip(first_chunk, second_pass[filename]):
-                    torch.testing.assert_close(first_tensor, second_tensor)
+                second_chunk = second_pass[filename]
+                self.assertEqual(first_chunk.keys(), second_chunk.keys())
+                self.assertEqual(set(first_chunk), set(builder.BUFFER_SPECS))
+
+                for name, first_tensor in first_chunk.items():
+                    with self.subTest(filename=filename, target=name):
+                        torch.testing.assert_close(first_tensor, second_chunk[name])
 
             metadata = json.loads(
                 (tensors_path / "metadata.json").read_text(encoding="utf-8")
