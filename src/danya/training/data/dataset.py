@@ -10,7 +10,8 @@ from torch.utils.data import Dataset
 from danya.config import TENSORS_METADATA_FILENAME, TENSORS_PATH
 from danya.training.data.builder import LTrainingChunk
 
-LTrainingExample = tuple[torch.Tensor, dict[str, torch.Tensor]]
+# A training sample contains an encoded board and its associated targets.
+type LTrainingSample = tuple[torch.Tensor, LTrainingChunk]
 
 
 class LDataset(Dataset):
@@ -66,7 +67,7 @@ class LDataset(Dataset):
 
         return self._current_chunk
 
-    def __getitem__(self, index: int) -> LTrainingExample:
+    def __getitem__(self, index: int) -> LTrainingSample:
         """
         Retrieve a board and its target move by global dataset index.
 
@@ -90,7 +91,7 @@ class LDataset(Dataset):
 
         return self._example(chunk, local_index)
 
-    def __getitems__(self, indices: list[int]) -> list[LTrainingExample]:
+    def __getitems__(self, indices: list[int]) -> list[LTrainingSample]:
         """
         Retrieve a board and its target labels by global dataset index.
 
@@ -142,7 +143,7 @@ class LDataset(Dataset):
                 ]
 
         # Group remaining indices by chunk to minimize chunk-loading operations.
-        examples: list[LTrainingExample | None] = [None] * len(indices)
+        examples: list[LTrainingSample | None] = [None] * len(indices)
         groups: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
 
         for position, index in enumerate(normalized_indices):
@@ -163,7 +164,7 @@ class LDataset(Dataset):
         return examples
 
     @staticmethod
-    def _example(chunk: LTrainingChunk, index: int) -> LTrainingExample:
+    def _example(chunk: LTrainingChunk, index: int) -> LTrainingSample:
         """Extract one board and its targets from a serialized chunk."""
 
         return (

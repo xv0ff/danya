@@ -25,11 +25,11 @@ from danya.config import (
 )
 from danya.training.engine.checkpoint import LCheckpoint, LTrainingState
 
-# A training batch contains board inputs and their associated targets.
-LBatch = tuple[torch.Tensor, dict[str, torch.Tensor]]
+# Batched board tensors paired with their training targets.
+LTrainingBatch = tuple[torch.Tensor, dict[str, torch.Tensor]]
 
-# Combined loss, individual head losses, and model outputs.
-LLosses = tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]
+# Total loss, per-head losses, and model predictions for one batch.
+LBatchLossResult = tuple[torch.Tensor, dict[str, torch.Tensor], dict[str, torch.Tensor]]
 
 # Maps each training target to its required PyTorch dtype.
 TARGET_DTYPES = {
@@ -191,7 +191,7 @@ class LTrainer:
             min_lr=SCHEDULER_MIN_LEARNING_RATE,
         )
 
-    def _move_batch(self, batch: LBatch) -> LBatch:
+    def _move_batch(self, batch: LTrainingBatch) -> LTrainingBatch:
         """Move a training batch to the trainer device and convert target dtypes."""
 
         inputs, targets = batch
@@ -204,7 +204,7 @@ class LTrainer:
 
         return inputs, targets
 
-    def _calculate_losses(self, batch: LBatch) -> LLosses:
+    def _calculate_losses(self, batch: LTrainingBatch) -> LBatchLossResult:
         """Run the model and calculate losses for every prediction head."""
 
         inputs, targets = batch

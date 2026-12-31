@@ -19,11 +19,11 @@ from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
 from danya.training.data.board_analyzer import LBoardAnalyzer, LTrainingTargets
 from danya.training.data.board_tensor import LBoardTensor
 
-# A training example consists of a board position and its associated training targets.
-type LTrainingExample = tuple[chess.Board, LTrainingTargets]
-
 # A training chunk contains batched tensors for board positions and their training targets.
 type LTrainingChunk = dict[str, torch.Tensor]
+
+# A training example consists of a board position and its associated training targets.
+type LTrainingExample = tuple[chess.Board, LTrainingTargets]
 
 # Maps each training target to its per-example shape and storage dtype.
 BUFFER_SPECS = {
