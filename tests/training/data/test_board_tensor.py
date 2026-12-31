@@ -3,7 +3,7 @@ import unittest
 import chess
 import numpy as np
 
-from danya.training.data.board_tensor import PIECE_LAYER_MAP, BoardTensor
+from danya.training.data.board_tensor import PIECE_LAYER_MAP, LBoardTensor
 
 
 class TestBoardTensor(unittest.TestCase):
@@ -25,7 +25,7 @@ class TestBoardTensor(unittest.TestCase):
     def _assert_moves_keep_planes_in_sync(self, board: chess.Board, uci_moves: list[str]) -> None:
         """Verify incremental updates match a fresh board encoding after each move."""
 
-        tensor = BoardTensor()
+        tensor = LBoardTensor()
         tensor.initialize(board)
 
         np.testing.assert_array_equal(tensor.last_board, self._reference_planes(board))
@@ -66,7 +66,7 @@ class TestBoardTensor(unittest.TestCase):
         """Encode the current position and right-aligned prior history."""
 
         board = chess.Board()
-        tensor = BoardTensor()
+        tensor = LBoardTensor()
         tensor.initialize(board)
 
         first_sample = np.empty((67, 8, 8), dtype=np.uint8)
@@ -89,7 +89,7 @@ class TestBoardTensor(unittest.TestCase):
         """Keep the four most recent historical positions ordered after wraparound."""
 
         board = chess.Board()
-        tensor = BoardTensor()
+        tensor = LBoardTensor()
         tensor.initialize(board)
 
         samples = []
@@ -115,7 +115,7 @@ class TestBoardTensor(unittest.TestCase):
         """Clear history when initializing a new game."""
 
         board = chess.Board()
-        tensor = BoardTensor()
+        tensor = LBoardTensor()
         tensor.initialize(board)
         sample = np.empty((67, 8, 8), dtype=np.uint8)
         tensor.export(board, sample)

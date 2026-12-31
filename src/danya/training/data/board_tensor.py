@@ -20,7 +20,7 @@ PIECE_LAYER_MAP = {
 }
 
 
-class BoardTensor:
+class LBoardTensor:
     """Maintain piece-placement planes and historical board positions."""
 
     def __init__(self) -> None:

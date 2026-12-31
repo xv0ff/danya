@@ -16,7 +16,7 @@ from danya.config import (
     VALIDATION_SPLIT,
 )
 from danya.ingestion.writer import PGN_METADATA_PATH, PGN_PATH
-from danya.training.data.board_tensor import BoardTensor
+from danya.training.data.board_tensor import LBoardTensor
 from danya.training.data.move_encoder import MoveEncoder
 
 # A training example consists of a board, encoded move, and game outcome.
@@ -40,7 +40,7 @@ class LDatasetBuilder:
         self._labels: np.ndarray | None = None
         self._outcomes: np.ndarray | None = None
 
-        self._current_board = BoardTensor()
+        self._current_board = LBoardTensor()
         self._metadata = {"total_examples": 0, "chunks": []}
 
     @classmethod
