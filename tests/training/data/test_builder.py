@@ -10,7 +10,9 @@ import chess.pgn
 import torch
 
 from danya.training.data import builder
+from danya.training.data import dataset as dataset_module
 from danya.training.data.builder import LDatasetBuilder
+from danya.training.data.dataset import LDataset
 
 PGN_DATA = """\
 [Event "White game"]
@@ -93,6 +95,12 @@ class TestDatasetBuilder(TestCase):
             ))
 
             self.assertEqual(split_example_counts, [1, 2])
+
+            with patch.object(dataset_module, "TENSORS_PATH", tensors_path):
+                board, targets = LDataset("training")[0]
+
+            self.assertEqual(board.shape, (67, 8, 8))
+            self.assertEqual(set(targets), set(builder.BUFFER_SPECS) - {"boards"})
 
     def test_build_requires_two_games(self) -> None:
         with TemporaryDirectory() as directory:

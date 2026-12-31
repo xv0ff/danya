@@ -11,7 +11,7 @@ class MoveEncoder:
         - 9 underpromotion planes (3 directions x 3 piece types)
 
     Each action is represented by a single integer:
-        
+
         action = from_cell * 73 + plane
 
     The board is oriented so that the current player's pieces always move
@@ -47,12 +47,9 @@ class MoveEncoder:
     )
 
     @staticmethod
-    def _orient_square(square: chess.Square, turn: chess.Color) -> chess.Square:
+    def _normalize_square(square: chess.Square, turn: chess.Color) -> chess.Square:
         """
         Orient a square from the perspective of the player whose turn it is.
-
-        White's board orientation remains unchanged. Black's board is rotated
-        180 degrees so that both players move toward increasing ranks.
 
         Args:
             square: The square to orient.
@@ -62,7 +59,7 @@ class MoveEncoder:
             The square in the current player's board orientation.
         """
 
-        return square if turn == chess.WHITE else 63 - square
+        return square ^ (0 if turn == chess.WHITE else 0x3F)
 
     @classmethod
     def encode(cls, move: chess.Move, board: chess.Board) -> int:
@@ -81,8 +78,8 @@ class MoveEncoder:
         """
 
         # Rotate the squares when Black is to move.
-        from_sq = cls._orient_square(move.from_square, board.turn)
-        to_sq = cls._orient_square(move.to_square, board.turn)
+        from_sq = cls._normalize_square(move.from_square, board.turn)
+        to_sq = cls._normalize_square(move.to_square, board.turn)
 
         # Convert the squares into file and rank coordinates.
         from_file = chess.square_file(from_sq)
@@ -169,8 +166,8 @@ class MoveEncoder:
         to_sq = chess.square(to_file, to_rank)
 
         # Restore the original board orientation.
-        from_sq = cls._orient_square(from_sq, board.turn)
-        to_sq = cls._orient_square(to_sq, board.turn)
+        from_sq = cls._normalize_square(from_sq, board.turn)
+        to_sq = cls._normalize_square(to_sq, board.turn)
 
         # Infer queen promotion, since queen promotions use regular
         # queen-like movement planes rather than underpromotion planes.

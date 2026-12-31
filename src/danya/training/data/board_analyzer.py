@@ -69,6 +69,7 @@ class LBoardAnalyzer:
             Dictionary containing policy, value, move, and positional targets.
         """
 
+        normal = self._normalize_move(move)
         policy, targets = self._legal_move_targets(move)
         attacked, defended, pinned = self._piece_control_masks()
 
@@ -78,8 +79,8 @@ class LBoardAnalyzer:
             "moved_piece": self._moved_piece(move),
             "captured_piece": self._captured_piece(move),
             "gives_check": self._gives_check(move),
-            "from_square": move.from_square,
-            "to_square": move.to_square,
+            "from_square": self._square_cell(normal.from_square),
+            "to_square": self._square_cell(normal.to_square),
             "legal_moves": targets,
             "attacked_squares": attacked,
             "defended_squares": defended,
@@ -89,13 +90,18 @@ class LBoardAnalyzer:
         }
 
     def _moved_piece(self, move: chess.Move) -> int:
-        """Return the piece type occupying the move's source square."""
+        """
+        Return the moved piece's zero-based class index.
+
+        Note: python-chess numbers piece types from 1 to 6, so subtract one to
+        match the auxiliary classifier's class indices from 0 to 5.
+        """
 
         piece = self._board.piece_at(move.from_square)
-        return piece.piece_type
+        return piece.piece_type - 1
 
     def _captured_piece(self, move: chess.Move) -> int:
-        """Return the captured piece type, or zero if the move is not a capture."""
+        """Encode no capture as zero and captured piece color/type as classes 1-12."""
 
         if not self._board.is_capture(move):
             return 0
@@ -107,12 +113,31 @@ class LBoardAnalyzer:
         )
 
         piece = self._board.piece_at(captured_square)
-        return piece.piece_type
+        return piece.piece_type + (6 if piece.color == chess.BLACK else 0)
 
     def _gives_check(self, move: chess.Move) -> bool:
         """Determine whether playing the move places the opposing king in check."""
 
         return self._board.gives_check(move)
+
+    def _normalize_move(self, move: chess.Move) -> chess.Move:
+        """Rotate a move 180 degrees when Black is to move."""
+
+        if self._board.turn == chess.WHITE:
+            return move
+
+        return chess.Move(
+            move.from_square ^ 0x3F,
+            move.to_square ^ 0x3F,
+            move.promotion,
+            move.drop
+        )
+
+    @staticmethod
+    def _square_cell(square: chess.Square) -> int:
+        """Convert a chess square to a row-major cell with rank 8 at the top."""
+
+        return (7 - chess.square_rank(square)) * 8 + chess.square_file(square)
 
     def _legal_move_targets(self, move: chess.Move) -> tuple[int, np.ndarray]:
         """
@@ -227,7 +252,9 @@ class LBoardAnalyzer:
         bitboard_array = np.frombuffer(bitboard_bytes, np.uint8)
         squares = np.unpackbits(bitboard_array, bitorder="little").reshape(8, 8)
 
-        if self._board.turn == chess.BLACK:
-            squares = squares[::-1, ::-1]
+        if self._board.turn == chess.WHITE:
+            squares = squares[::-1, :]
+        else:
+            squares = squares[:, ::-1]
 
         target[channel] = squares

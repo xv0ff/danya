@@ -1,12 +1,10 @@
 import json
-from typing import TypedDict
 
 import chess
 import chess.pgn
 import numpy as np
 import torch
 from numpy.random import default_rng
-from numpy.typing import NDArray
 
 from danya.config import (
     DATASET_SEED,
@@ -45,15 +43,6 @@ BUFFER_SPECS = {
     "material_balance": ((), np.int16)
 }
 
-# NumPy arrays used to stage training examples.
-LTrainingBuffers = TypedDict(
-    "LTrainingBuffers",
-    {
-        key: NDArray[dtype]
-        for key, (_, dtype) in BUFFER_SPECS.items()
-    }
-)
-
 
 class LDatasetBuilder:
     """Build training and validation datasets from PGN chess games."""
@@ -65,7 +54,7 @@ class LDatasetBuilder:
         self._batch = 0
         self._count = 0
 
-        self._buffers: LTrainingBuffers | None = None
+        self._buffers: dict[str, np.ndarray] | None = None
 
         self._current_board = LBoardTensor()
         self._metadata = {"total_examples": 0, "chunks": []}

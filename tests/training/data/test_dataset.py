@@ -47,13 +47,18 @@ class TestDataset(unittest.TestCase):
 
     @staticmethod
     def _write_chunk(filename: str, values: list[int]) -> None:
-        """Write a serialized chunk containing boards, labels, and outcomes."""
+        """Write a serialized chunk containing boards and target mappings."""
 
         boards = torch.tensor([[[value]] for value in values], dtype=torch.float32)
-        labels = torch.tensor(values, dtype=torch.long)
-        outcomes = torch.tensor([value / 100 for value in values], dtype=torch.float32)
-
-        torch.save((boards, labels, outcomes), dataset_module.TENSORS_PATH / filename)
+        torch.save(
+            {
+                "boards": boards,
+                "policy": torch.tensor(values, dtype=torch.uint16),
+                "value": torch.tensor([value % 3 - 1 for value in values], dtype=torch.int8),
+                "moved_piece": torch.zeros(len(values), dtype=torch.uint8),
+            },
+            dataset_module.TENSORS_PATH / filename,
+        )
 
     def _write_metadata(self, metadata: dict) -> None:
         """Write test dataset metadata."""
@@ -73,27 +78,28 @@ class TestDataset(unittest.TestCase):
 
         dataset = LDataset("training")
 
-        board, label, outcome = dataset[0]
+        board, targets = dataset[0]
 
         self.assertEqual(board.item(), 10)
-        self.assertEqual(label.item(), 10)
-        torch.testing.assert_close(outcome, torch.tensor(0.1))
+        self.assertEqual(targets["policy"].item(), 10)
+        self.assertEqual(targets["value"].item(), 0)
+        self.assertEqual(targets["moved_piece"].item(), 0)
 
     def test_getitem_chunk_boundary(self) -> None:
         """Test retrieving examples across chunk boundaries."""
 
         dataset = LDataset("training")
 
-        self.assertEqual(dataset[1][1].item(), 20)
-        self.assertEqual(dataset[2][1].item(), 30)
-        self.assertEqual(dataset[3][1].item(), 40)
+        self.assertEqual(dataset[1][1]["policy"].item(), 20)
+        self.assertEqual(dataset[2][1]["policy"].item(), 30)
+        self.assertEqual(dataset[3][1]["policy"].item(), 40)
 
     def test_getitem_last_example(self) -> None:
         """Test retrieving the final example in the dataset."""
 
         dataset = LDataset("training")
 
-        self.assertEqual(dataset[6][1].item(), 80)
+        self.assertEqual(dataset[6][1]["policy"].item(), 80)
 
     def test_getitems_contiguous_range(self) -> None:
         """Test batched retrieval handles a contiguous range in one chunk."""
@@ -101,7 +107,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([0, 1])
-        labels = [label.item() for _, label, _ in examples]
+        labels = [targets["policy"].item() for _, targets in examples]
 
         self.assertEqual(labels, [10, 20])
 
@@ -111,7 +117,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([-2, -1])
-        labels = [label.item() for _, label, _ in examples]
+        labels = [targets["policy"].item() for _, targets in examples]
 
         self.assertEqual(labels, [70, 80])
 
@@ -121,7 +127,7 @@ class TestDataset(unittest.TestCase):
         dataset = LDataset("training")
 
         examples = dataset.__getitems__([6, 0, 3, -1])
-        labels = [label.item() for _, label, _ in examples]
+        labels = [targets["policy"].item() for _, targets in examples]
 
         self.assertEqual(labels, [80, 10, 40, 80])
         self.assertEqual(len(examples), 4)
@@ -156,7 +162,7 @@ class TestDataset(unittest.TestCase):
 
         dataset = LDataset("training")
 
-        self.assertEqual(dataset[-1][1].item(), 80)
+        self.assertEqual(dataset[-1][1]["policy"].item(), 80)
 
     def test_index_out_of_range(self) -> None:
         """Test that invalid indices raise IndexError."""

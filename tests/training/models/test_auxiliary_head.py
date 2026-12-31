@@ -29,9 +29,9 @@ class TestAuxiliaryHead(TestCase):
                 "material_balance",
             },
         )
-        self.assertEqual(outputs["moved_piece"].shape, (batch_size, 12))
+        self.assertEqual(outputs["moved_piece"].shape, (batch_size, 6))
         self.assertEqual(outputs["captured_piece"].shape, (batch_size, 13))
-        self.assertEqual(outputs["gives_check"].shape, (batch_size, 1))
+        self.assertEqual(outputs["gives_check"].shape, (batch_size,))
         self.assertEqual(outputs["from_square"].shape, (batch_size, 64))
         self.assertEqual(outputs["to_square"].shape, (batch_size, 64))
         self.assertEqual(outputs["legal_moves"].shape, (batch_size, 4672))

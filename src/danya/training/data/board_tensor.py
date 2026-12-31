@@ -93,14 +93,15 @@ class LBoardTensor:
 
         Stores the current piece placement in planes 0-11, up to four previous
         sampled positions in planes 12-59, and board metadata in planes 60-66.
+        Spatial planes are rotated 180 degrees when Black is to move.
 
         Args:
             board: Current chess position whose metadata should be encoded.
             destination: Preallocated NumPy array with shape (67, 8, 8).
         """
 
-        # Encode current piece placement.
-        destination[:12] = self.last_board
+        # Keep the input grid aligned with turn-relative move and target labels.
+        destination[:12] = self._normalize_planes(self.last_board, board.turn)
         destination[12:60].fill(0)
 
         history_start = 60 - self.history_count * 12
@@ -110,7 +111,11 @@ class LBoardTensor:
         for offset in range(self.history_count):
             history_index = (history_oldest + offset) % len(self.history)
             plane_start = history_start + offset * 12
-            destination[plane_start:plane_start + 12] = self.history[history_index]
+
+            destination[plane_start:plane_start + 12] = self._normalize_planes(
+                self.history[history_index],
+                board.turn
+            )
 
         # Append the current position and advance the circular buffer index.
         self.history[self.history_next] = self.last_board
@@ -128,7 +133,8 @@ class LBoardTensor:
 
         # Encode the en passant target square.
         if board.ep_square is not None:
-            y, x = self._square_coordinates(board.ep_square)
+            ep_square = board.ep_square ^ (0 if board.turn == chess.WHITE else 0x3F)
+            y, x = self._square_coordinates(ep_square)
             destination[66, y, x] = 1
 
     def _load_position(self, board: chess.Board) -> None:
@@ -175,6 +181,21 @@ class LBoardTensor:
         layer = PIECE_LAYER_MAP[(piece.piece_type, piece.color)]
         y, x = self._square_coordinates(square)
         self.last_board[layer, y, x] = 1
+
+    @staticmethod
+    def _normalize_planes(planes: np.ndarray, turn: chess.Color) -> np.ndarray:
+        """
+        Orient spatial planes from the perspective of the side to move.
+
+        Args:
+            planes: NumPy array of spatial planes with shape (C, 8, 8).
+            turn: Color of the side to move.
+
+        Returns:
+            Spatial planes in the side-to-move orientation.
+        """
+
+        return planes if turn == chess.WHITE else planes[:, ::-1, ::-1]
 
     @staticmethod
     def _square_coordinates(square: chess.Square) -> tuple[int, int]:

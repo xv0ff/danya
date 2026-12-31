@@ -2,12 +2,15 @@ import json
 from bisect import bisect_right
 from collections import defaultdict
 from itertools import accumulate, pairwise
+from pathlib import Path
 
 import torch
 from torch.utils.data import Dataset
 
 from danya.config import TENSORS_METADATA_FILENAME, TENSORS_PATH
 from danya.training.data.builder import LTrainingChunk
+
+LTrainingExample = tuple[torch.Tensor, dict[str, torch.Tensor]]
 
 
 class LDataset(Dataset):
@@ -19,7 +22,6 @@ class LDataset(Dataset):
 
         Args:
             dataset_name: Name of the dataset to load.
-            max_cache_size: Maximum number of chunks to cache.
         """
 
         metadata_path = TENSORS_PATH / TENSORS_METADATA_FILENAME
@@ -28,7 +30,7 @@ class LDataset(Dataset):
 
         self._chunks = metadata["chunks"]
         self._total_examples = metadata["total_examples"]
-        self._chunk_files: list[str] = []
+        self._chunk_files: list[Path] = []
         self._chunk_sizes: list[int] = []
 
         for chunk in self._chunks:
@@ -64,7 +66,7 @@ class LDataset(Dataset):
 
         return self._current_chunk
 
-    def __getitem__(self, index: int) -> LTrainingChunk:
+    def __getitem__(self, index: int) -> LTrainingExample:
         """
         Retrieve a board and its target move by global dataset index.
 
@@ -72,7 +74,7 @@ class LDataset(Dataset):
             index: Global index of the requested example.
 
         Returns:
-            A tuple containing the board, move label, and outcome label.
+            The encoded board and a mapping of its training targets.
         """
 
         if index < 0:
@@ -83,12 +85,12 @@ class LDataset(Dataset):
 
         chunk_index = bisect_right(self._chunk_ends, index)
         chunk_start = 0 if chunk_index == 0 else self._chunk_ends[chunk_index - 1]
-        boards, labels, outcomes = self._load_chunk(chunk_index)
+        chunk = self._load_chunk(chunk_index)
         local_index = index - chunk_start
 
-        return boards[local_index], labels[local_index], outcomes[local_index]
+        return self._example(chunk, local_index)
 
-    def __getitems__(self, indices: list[int]) -> list[LTrainingChunk]:
+    def __getitems__(self, indices: list[int]) -> list[LTrainingExample]:
         """
         Retrieve a board and its target labels by global dataset index.
 
@@ -96,7 +98,7 @@ class LDataset(Dataset):
             index: Global index of the requested example.
 
         Returns:
-            Board, move-label, and outcome-label tuples in the requested order.
+            Board and target mappings in the requested order.
         """
 
         if not indices:
@@ -129,14 +131,18 @@ class LDataset(Dataset):
 
             # Use the fast path only when the entire batch belongs to one chunk.
             if local_start >= 0 and local_end <= self._chunk_sizes[chunk_index]:
-                boards, labels, outcomes = self._load_chunk(chunk_index)
-                batch_boards = boards[local_start:local_end]
-                batch_labels = labels[local_start:local_end]
-                batch_outcomes = outcomes[local_start:local_end]
-                return list(zip(batch_boards, batch_labels, batch_outcomes))
+                chunk = self._load_chunk(chunk_index)
+                batch_chunk = {
+                    name: tensor[local_start:local_end]
+                    for name, tensor in chunk.items()
+                }
+                return [
+                    self._example(batch_chunk, index)
+                    for index in range(len(indices))
+                ]
 
         # Group remaining indices by chunk to minimize chunk-loading operations.
-        examples: list[LTrainingChunk | None] = [None] * len(indices)
+        examples: list[LTrainingExample | None] = [None] * len(indices)
         groups: defaultdict[int, list[tuple[int, int]]] = defaultdict(list)
 
         for position, index in enumerate(normalized_indices):
@@ -146,19 +152,28 @@ class LDataset(Dataset):
 
         # Retrieve examples chunk by chunk while preserving their original positions.
         for chunk_index, positions_and_indices in groups.items():
-            boards, labels, outcomes = self._load_chunk(chunk_index)
+            chunk = self._load_chunk(chunk_index)
 
             for position, local_index in positions_and_indices:
-                examples[position] = (
-                    boards[local_index],
-                    labels[local_index],
-                    outcomes[local_index],
-                )
+                examples[position] = self._example(chunk, local_index)
 
         if any(example is None for example in examples):
             raise RuntimeError("Failed to retrieve one or more dataset examples.")
 
         return examples
+
+    @staticmethod
+    def _example(chunk: LTrainingChunk, index: int) -> LTrainingExample:
+        """Extract one board and its targets from a serialized chunk."""
+
+        return (
+            chunk["boards"][index],
+            {
+                name: tensor[index]
+                for name, tensor in chunk.items()
+                if name != "boards"
+            },
+        )
 
     def __len__(self) -> int:
         return self._total_examples

@@ -42,11 +42,12 @@ class TestBoardAnalyzer(unittest.TestCase):
 
         self.assertEqual(targets["policy"], MoveEncoder.encode(move, board))
         self.assertEqual(targets["value"], 0.5)
-        self.assertEqual(targets["moved_piece"], chess.PAWN)
+        self.assertEqual(targets["moved_piece"], chess.PAWN - 1)
         self.assertEqual(targets["captured_piece"], 0)
         self.assertFalse(targets["gives_check"])
-        self.assertEqual(targets["from_square"], move.from_square)
-        self.assertEqual(targets["to_square"], move.to_square)
+        self.assertEqual(targets["from_square"], 52)
+        self.assertEqual(targets["to_square"], 36)
+        self.assertEqual(targets["from_square"], targets["policy"] // 73)
         self.assertEqual(targets["legal_moves"].shape, (4672,))
         self.assertEqual(np.count_nonzero(targets["legal_moves"]), legal_move_count)
         self.assertEqual(encode_move.call_count, legal_move_count)
@@ -75,7 +76,29 @@ class TestBoardAnalyzer(unittest.TestCase):
         targets = LBoardAnalyzer(board).export(move, 1)
 
         self.assertTrue(board.is_en_passant(move))
+        self.assertEqual(targets["captured_piece"], chess.PAWN + 6)
+
+    def test_export_encodes_captured_piece_color(self) -> None:
+        board = chess.Board()
+        board.push_uci("e2e4")
+        board.push_uci("d7d5")
+        board.push_uci("h2h3")
+        move = chess.Move.from_uci("d5e4")
+
+        targets = LBoardAnalyzer(board).export(move, 0)
+
         self.assertEqual(targets["captured_piece"], chess.PAWN)
+
+    def test_square_targets_follow_turn_relative_grid(self) -> None:
+        board = chess.Board()
+        board.push_uci("e2e4")
+        move = chess.Move.from_uci("e7e5")
+
+        targets = LBoardAnalyzer(board).export(move, 0)
+
+        self.assertEqual(targets["from_square"], 51)
+        self.assertEqual(targets["to_square"], 35)
+        self.assertEqual(targets["from_square"], targets["policy"] // 73)
 
     def test_export_detects_check(self) -> None:
         board = chess.Board("4k3/8/8/8/8/8/R7/7K w - - 0 1")
@@ -89,22 +112,32 @@ class TestBoardAnalyzer(unittest.TestCase):
         board = chess.Board("4r2k/8/8/8/8/8/4R3/4K3 w - - 0 1")
         targets = LBoardAnalyzer(board).export(chess.Move.from_uci("e2e3"), 0)
 
-        self.assertEqual(targets["is_pinned"][0, 1, 4], 1)
-        self.assertEqual(targets["defended_squares"][0, 0, 4], 1)
-        self.assertEqual(targets["attacked_squares"][0, 0, 4], 1)
+        self.assertEqual(targets["is_pinned"][0, 6, 4], 1)
+        self.assertEqual(targets["defended_squares"][0, 7, 4], 1)
+        self.assertEqual(targets["attacked_squares"][0, 7, 4], 1)
         self.assertEqual(np.count_nonzero(targets["is_pinned"][1]), 0)
 
     def test_passed_pawn_masks_and_black_perspective(self) -> None:
         white_to_move = chess.Board("7k/8/8/1p6/P7/8/8/4K3 w - - 0 1")
         white_targets = LBoardAnalyzer(white_to_move).export(chess.Move.from_uci("a4a5"), 0)
 
-        self.assertEqual(white_targets["is_passed_pawn"][0, 3, 0], 0)
-        self.assertEqual(white_targets["is_passed_pawn"][1, 4, 1], 0)
+        self.assertEqual(white_targets["is_passed_pawn"][0, 4, 0], 0)
+        self.assertEqual(white_targets["is_passed_pawn"][1, 3, 1], 0)
+
+        white_passed = chess.Board("7k/8/8/8/P7/8/8/4K3 w - - 0 1")
+        white_passed_targets = LBoardAnalyzer(white_passed).export(
+            chess.Move.from_uci("a4a5"),
+            0,
+        )
+        self.assertEqual(white_passed_targets["is_passed_pawn"][0, 4, 0], 1)
 
         black_to_move = chess.Board("7k/8/8/1p6/8/8/8/4K3 b - - 0 1")
-        black_targets = LBoardAnalyzer(black_to_move).export(chess.Move.from_uci("b5b4"), 0)
+        black_move = chess.Move.from_uci("b5b4")
+        black_targets = LBoardAnalyzer(black_to_move).export(black_move, 0)
 
-        self.assertEqual(black_targets["is_passed_pawn"][1, 3, 6], 1)
+        self.assertEqual(black_targets["is_passed_pawn"][1, 4, 6], 1)
+        self.assertEqual(black_targets["from_square"], 38)
+        self.assertEqual(black_targets["to_square"], 30)
 
     def test_material_balance(self) -> None:
         board = chess.Board("4k3/8/8/8/8/8/R7/4K3 w - - 0 1")

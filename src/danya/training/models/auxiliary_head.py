@@ -4,6 +4,7 @@ from torch import nn
 from danya.config import (
     AUXILIARY_BINARY_CLASSES,
     AUXILIARY_CAPTURED_PIECE_CLASSES,
+    AUXILIARY_MOVED_PIECE_CLASSES,
     MODEL_CHANNELS,
     MODEL_POINTWISE_KERNEL_SIZE,
 )
@@ -24,7 +25,7 @@ class AuxiliaryHead(nn.Module):
         self.pool = nn.AdaptiveAvgPool2d(MODEL_POINTWISE_KERNEL_SIZE)
 
         # Move characteristics
-        self.moved_piece = nn.Linear(MODEL_CHANNELS, 12)
+        self.moved_piece = nn.Linear(MODEL_CHANNELS, AUXILIARY_MOVED_PIECE_CLASSES)
         self.captured_piece = nn.Linear(MODEL_CHANNELS, AUXILIARY_CAPTURED_PIECE_CLASSES)
         self.gives_check = nn.Linear(MODEL_CHANNELS, 1)
         self.from_square = nn.Conv2d(MODEL_CHANNELS, 1, MODEL_POINTWISE_KERNEL_SIZE)
@@ -47,7 +48,7 @@ class AuxiliaryHead(nn.Module):
         return {
             "moved_piece": self.moved_piece(pooled),
             "captured_piece": self.captured_piece(pooled),
-            "gives_check": self.gives_check(pooled),
+            "gives_check": self.gives_check(pooled).squeeze(-1),
             "from_square": self.from_square(x).flatten(1),
             "to_square": self.to_square(x).flatten(1),
             "legal_moves": self.legal_moves(x).permute(0, 2, 3, 1).reshape(x.shape[0], 4672),
