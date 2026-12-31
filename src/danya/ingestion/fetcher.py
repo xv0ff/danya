@@ -1,3 +1,5 @@
+import secrets
+import string
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Self
@@ -20,7 +22,7 @@ class LGameFetcher:
         """
 
         self._client = client or Client(
-            headers={"User-Agent": "xv0ff/6.7"},
+            headers=self._generate_headers(),
             follow_redirects=True,
             timeout=10.0,
         )
@@ -64,6 +66,20 @@ class LGameFetcher:
         res.raise_for_status()
         join_date = datetime.fromtimestamp(res.json()["joined"], tz=UTC)
         return (join_date.year, join_date.month)
+
+    @staticmethod
+    def _generate_headers() -> dict[str, str]:
+        """
+        Generate HTTP headers with a random 16-character alphanumeric user-agent.
+
+        Returns:
+            A dictionary containing the User-Agent header.
+        """
+
+        return {"User-Agent": "".join(
+            secrets.choice(string.ascii_letters + string.digits)
+            for _ in range(16)
+        )}
 
     def __enter__(self) -> Self:
         """Return the fetcher when entering a context manager."""
