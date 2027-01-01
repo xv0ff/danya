@@ -72,7 +72,14 @@ class LEpochAccumulator:
 
     @classmethod
     def create(cls, device: torch.device) -> LEpochAccumulator:
-        """Create an empty accumulator on the specified device."""
+        """Create an empty accumulator on the specified device.
+
+        Args:
+            device: Device on which to store accumulated tensors.
+
+        Returns:
+            An empty epoch accumulator.
+        """
 
         return cls(
             0,
@@ -83,7 +90,11 @@ class LEpochAccumulator:
         )
 
     def update(self, epoch_batch: LEpochBatch) -> None:
-        """Update epoch totals and top-k accuracy counters."""
+        """Update epoch totals and top-k accuracy counters.
+
+        Args:
+            epoch_batch: Batch results to add to the epoch totals.
+        """
 
         self.total_loss += epoch_batch.loss.detach() * epoch_batch.batch_size
         self.total_examples += epoch_batch.batch_size
@@ -115,7 +126,14 @@ class LEpochMetrics:
 
     @classmethod
     def from_accumulator(cls, accumulator: LEpochAccumulator) -> LEpochMetrics:
-        """Calculate epoch metrics from accumulated batch statistics."""
+        """Calculate epoch metrics from accumulated batch statistics.
+
+        Args:
+            accumulator: Accumulated losses and accuracy counts for the epoch.
+
+        Returns:
+            Mean losses and top-1 and top-3 policy accuracies.
+        """
 
         if accumulator.total_examples == 0:
             raise ValueError("Cannot calculate metrics for an empty epoch.")
@@ -138,7 +156,7 @@ class LTrainer:
     """Train and evaluate a model using training and validation data."""
 
     def __init__(self, model: nn.Module, training_loader: DataLoader, validation_loader: DataLoader) -> None:
-        """Initialize the trainer with a model, data loaders, and optimization components."""
+        """Initialize the trainer and its optimization components."""
 
         self.model = model
         self.training_loader = training_loader
@@ -175,6 +193,7 @@ class LTrainer:
             self.scaler = GradScaler("cuda", enabled=False)
 
         self.model.to(self.device)
+        self.model = torch.compile(self.model)
 
         self.optimizer = AdamW(
             self.model.parameters(),
@@ -191,8 +210,28 @@ class LTrainer:
             min_lr=SCHEDULER_MIN_LEARNING_RATE
         )
 
+    @staticmethod
+    def _format_losses(losses: dict[str, float]) -> str:
+        """Format named loss values as comma-separated, six-decimal pairs.
+
+        Args:
+            losses: Loss values keyed by prediction head.
+
+        Returns:
+            Formatted name-value pairs.
+        """
+
+        return ", ".join(f"{name}={loss:.6f}" for name, loss in losses.items())
+
     def _move_batch(self, batch: LTrainingBatch) -> LTrainingBatch:
-        """Move a training batch to the trainer device and convert target dtypes."""
+        """Move a batch to the trainer device and convert target dtypes.
+
+        Args:
+            batch: Board inputs and target tensors.
+
+        Returns:
+            Inputs and targets on the trainer device with expected dtypes.
+        """
 
         inputs, targets = batch
         inputs = inputs.to(self.device, torch.float32, True)
@@ -205,7 +244,14 @@ class LTrainer:
         return inputs, targets
 
     def _calculate_losses(self, batch: LTrainingBatch) -> LBatchLossResult:
-        """Run the model and calculate losses for every prediction head."""
+        """Run the model and calculate losses for every prediction head.
+
+        Args:
+            batch: Board inputs and target tensors on the trainer device.
+
+        Returns:
+            Combined loss, individual head losses, and model outputs.
+        """
 
         inputs, targets = batch
 
@@ -261,17 +307,17 @@ class LTrainer:
 
             logger.info(
                 "Epoch %d complete | "
-                "Training: loss=%.6f, losses=%s, top-1=%.2f%%, top-3=%.2f%% | "
-                "Validation: loss=%.6f, losses=%s, top-1=%.2f%%, top-3=%.2f%%",
+                "Training: loss=%.6f, losses=[%s], top-1=%.2f%%, top-3=%.2f%% | "
+                "Validation: loss=%.6f, losses=[%s], top-1=%.2f%%, top-3=%.2f%%",
                 epoch + 1,
                 training_metrics.loss,
-                training_metrics.losses,
+                self._format_losses(training_metrics.losses),
                 training_metrics.top1_accuracy,
                 training_metrics.top3_accuracy,
                 validation_metrics.loss,
-                validation_metrics.losses,
+                self._format_losses(validation_metrics.losses),
                 validation_metrics.top1_accuracy,
-                validation_metrics.top3_accuracy,
+                validation_metrics.top3_accuracy
             )
 
             if validation_metrics.losses["policy"] < state.best_validation_policy_loss:
