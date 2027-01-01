@@ -187,6 +187,7 @@ class LBoardAnalyzer:
 
             for square in chess.SquareSet(friendly):
                 attacks |= self._board.attacks_mask(square)
+
                 if self._board.is_pinned(color, square):
                     pinned_pieces |= chess.BB_SQUARES[square]
 
