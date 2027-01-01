@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 # Input and generated data paths.
@@ -5,7 +6,7 @@ PGNS_PATH = Path("data/raw")
 PGNS_METADATA_PATH = PGNS_PATH / "metadata.json"
 TENSORS_PATH = Path("data/tensors")
 TENSORS_METADATA_PATH = TENSORS_PATH / "metadata.json"
-CHECKPOINTS_PATH = Path("data/checkpoints")
+CHECKPOINTS_PATH = Path(os.environ.get("LEVI_ROSEMAN_CHECKPOINTS_DIR", "data/checkpoints"))
 
 # Chess.com API client settings.
 CHESSCOM_BASE_URL = "https://api.chess.com/pub/player/danielnaroditsky"
@@ -22,7 +23,7 @@ NUM_WORKERS = 4
 PREFETCH_FACTOR = 2
 BLOCK_BATCHES = 8
 
-# Neural network architecture settings.
+# CNN architecture settings.
 MODEL_CHANNELS = 64
 RESIDUAL_BLOCK_COUNT = 6
 MODEL_CONV_KERNEL_SIZE = 3
