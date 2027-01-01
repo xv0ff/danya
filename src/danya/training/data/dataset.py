@@ -164,7 +164,15 @@ class LDataset(Dataset):
 
     @staticmethod
     def _example(chunk: LTrainingChunk, index: int) -> LTrainingSample:
-        """Extract one board and its targets from a serialized chunk."""
+        """Extract a single training example from a chunk at the given index.
+
+        Args:
+            chunk: Training chunk containing board tensors and target tensors.
+            index: Index of the example to extract.
+
+        Returns:
+            A training sample containing the board and its associated targets.
+        """
 
         return (
             chunk["boards"][index],
