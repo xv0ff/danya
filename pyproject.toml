@@ -9,9 +9,9 @@ authors = [
 requires-python = ">=3.15"
 dependencies = [
     "httpx>=0.29.0",
-    "numpy>=2.5.5",
+    "numpy>=2.6.0",
     "python-chess>=1.999",
-    "torch>=2.14.1",
+    "torch>=2.16.0",
 ]
 
 [project.scripts]
