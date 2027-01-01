@@ -179,7 +179,7 @@ class LTrainer:
         self.optimizer = AdamW(
             self.model.parameters(),
             lr=LEARNING_RATE,
-            weight_decay=WEIGHT_DECAY,
+            weight_decay=WEIGHT_DECAY
         )
 
         self.scheduler = ReduceLROnPlateau(
@@ -188,7 +188,7 @@ class LTrainer:
             factor=SCHEDULER_FACTOR,
             patience=SCHEDULER_PATIENCE,
             threshold=SCHEDULER_THRESHOLD,
-            min_lr=SCHEDULER_MIN_LEARNING_RATE,
+            min_lr=SCHEDULER_MIN_LEARNING_RATE
         )
 
     def _move_batch(self, batch: LTrainingBatch) -> LTrainingBatch:
