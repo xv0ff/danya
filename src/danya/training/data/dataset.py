@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from danya.config import TENSORS_METADATA_FILENAME, TENSORS_PATH
+from danya.config import TENSORS_METADATA_PATH, TENSORS_PATH
 from danya.training.data.builder import LTrainingChunk
 
 # A training sample contains an encoded board and its associated targets.
@@ -25,8 +25,7 @@ class LDataset(Dataset):
             dataset_name: Name of the dataset to load.
         """
 
-        metadata_path = TENSORS_PATH / TENSORS_METADATA_FILENAME
-        with metadata_path.open("r", encoding="utf-8") as file:
+        with TENSORS_METADATA_PATH.open("r", encoding="utf-8") as file:
             metadata = json.load(file)[dataset_name]
 
         self._chunks = metadata["chunks"]
@@ -173,7 +172,7 @@ class LDataset(Dataset):
                 name: tensor[index]
                 for name, tensor in chunk.items()
                 if name != "boards"
-            },
+            }
         )
 
     def __len__(self) -> int:

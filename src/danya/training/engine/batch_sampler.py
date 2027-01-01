@@ -4,7 +4,7 @@ from math import ceil
 import torch
 from torch.utils.data import Sampler
 
-from danya.config import DEFAULT_BLOCK_BATCHES
+from danya.config import BLOCK_BATCHES
 from danya.training.data.dataset import LDataset
 
 
@@ -22,7 +22,7 @@ class LBatchSampler(Sampler[list[int]]):
 
         self._dataset = dataset
         self._batch_size = batch_size
-        self._block_size = batch_size * DEFAULT_BLOCK_BATCHES
+        self._block_size = batch_size * BLOCK_BATCHES
         self._shuffle = shuffle
 
     def __iter__(self) -> Iterator[list[int]]:

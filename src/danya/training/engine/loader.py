@@ -2,9 +2,9 @@ import torch
 from torch.utils.data import DataLoader
 
 from danya.config import (
-    DEFAULT_BATCH_SIZE,
-    DEFAULT_NUM_WORKERS,
-    DEFAULT_PREFETCH_FACTOR,
+    BATCH_SIZE,
+    NUM_WORKERS,
+    PREFETCH_FACTOR,
     TRAINING_SPLIT,
     VALIDATION_SPLIT,
 )
@@ -17,9 +17,9 @@ class LDataLoader(DataLoader):
 
     @staticmethod
     def create(
-        batch_size: int = DEFAULT_BATCH_SIZE,
-        num_workers: int = DEFAULT_NUM_WORKERS,
-        prefetch_factor: int = DEFAULT_PREFETCH_FACTOR
+        batch_size: int = BATCH_SIZE,
+        num_workers: int = NUM_WORKERS,
+        prefetch_factor: int = PREFETCH_FACTOR
     ) -> tuple[LDataLoader, LDataLoader]:
         """
         Create DataLoaders for the training and validation datasets.

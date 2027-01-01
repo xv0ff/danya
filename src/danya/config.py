@@ -1,26 +1,26 @@
 from pathlib import Path
 
 # Input and generated data paths.
-RAW_PATH = Path("data/raw")
-PGN_PATH = RAW_PATH / "danya.pgn"
-PGN_METADATA_PATH = RAW_PATH / "metadata.json"
+PGNS_PATH = Path("data/raw")
+PGNS_METADATA_PATH = PGNS_PATH / "metadata.json"
 TENSORS_PATH = Path("data/tensors")
-TENSORS_METADATA_FILENAME = "metadata.json"
+TENSORS_METADATA_PATH = TENSORS_PATH / "metadata.json"
 CHECKPOINTS_PATH = Path("data/checkpoints")
 
 # Chess.com API client settings.
 CHESSCOM_BASE_URL = "https://api.chess.com/pub/player/danielnaroditsky"
 
 # Dataset generation settings.
+GAMES_PER_SHARD = 2_500
 MAX_CHUNK_SIZE = 100_000
 VALIDATION_RATIO = 0.20
 DATASET_SEED = 67
 
 # Data loader and batch sampler defaults.
-DEFAULT_BATCH_SIZE = 256
-DEFAULT_NUM_WORKERS = 4
-DEFAULT_PREFETCH_FACTOR = 2
-DEFAULT_BLOCK_BATCHES = 8
+BATCH_SIZE = 256
+NUM_WORKERS = 4
+PREFETCH_FACTOR = 2
+BLOCK_BATCHES = 8
 
 # Neural network architecture settings.
 MODEL_CHANNELS = 64

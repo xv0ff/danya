@@ -24,7 +24,7 @@ class LGameFetcher:
         self._client = client or Client(
             headers=self._generate_headers(),
             follow_redirects=True,
-            timeout=10.0,
+            timeout=10.0
         )
 
     def fetch_games(self) -> Iterator[str]:
@@ -86,7 +86,7 @@ class LGameFetcher:
 
         return self
 
-    def __exit__(self, exc_type, exc_value, traceback) -> None:
+    def __exit__(self, _exc_type, _exc_value, _traceback) -> None:
         """Close the HTTP client when exiting a context manager."""
 
         self._client.close()

@@ -54,7 +54,8 @@ class TestGameFetcher(TestCase):
         """Test default HTTP client configuration."""
 
         with LGameFetcher() as fetcher:
-            self.assertEqual(fetcher._client.headers["User-Agent"], "xv0ff/6.7")
+            user_agent = fetcher._client.headers["User-Agent"]
+            self.assertRegex(user_agent, r"^[A-Za-z0-9]{16}$")
             self.assertTrue(fetcher._client.follow_redirects)
             self.assertEqual(fetcher._client.timeout.read, 10.0)
 

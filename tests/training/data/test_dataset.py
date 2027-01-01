@@ -30,8 +30,15 @@ class TestDataset(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tensors_path = Path(self.temp_dir.name)
 
-        self.patch_tensors_path = patch.object(dataset_module, "TENSORS_PATH", self.tensors_path)
+        self.patch_tensors_path = patch.object(
+            dataset_module, "TENSORS_PATH", self.tensors_path
+        )
+        self.patch_metadata_path = patch.object(
+            dataset_module, "TENSORS_METADATA_PATH", self.tensors_path / "metadata.json"
+        )
+
         self.patch_tensors_path.start()
+        self.patch_metadata_path.start()
 
         self._write_chunk("training-0000000000000000.pt", [10, 20])
         self._write_chunk("training-0000000000000001.pt", [30])
@@ -42,6 +49,7 @@ class TestDataset(unittest.TestCase):
         self._write_metadata(TEST_METADATA)
 
     def tearDown(self) -> None:
+        self.patch_metadata_path.stop()
         self.patch_tensors_path.stop()
         self.temp_dir.cleanup()
 
@@ -49,21 +57,20 @@ class TestDataset(unittest.TestCase):
     def _write_chunk(filename: str, values: list[int]) -> None:
         """Write a serialized chunk containing boards and target mappings."""
 
-        boards = torch.tensor([[[value]] for value in values], dtype=torch.float32)
         torch.save(
             {
-                "boards": boards,
+                "boards": torch.tensor([[[value]] for value in values], dtype=torch.float32),
                 "policy": torch.tensor(values, dtype=torch.uint16),
                 "value": torch.tensor([value % 3 - 1 for value in values], dtype=torch.int8),
                 "moved_piece": torch.zeros(len(values), dtype=torch.uint8),
             },
-            dataset_module.TENSORS_PATH / filename,
+            dataset_module.TENSORS_PATH / filename
         )
 
     def _write_metadata(self, metadata: dict) -> None:
         """Write test dataset metadata."""
 
-        with (self.tensors_path / "metadata.json").open("w", encoding="utf-8") as file:
+        with dataset_module.TENSORS_METADATA_PATH.open("w", encoding="utf-8") as file:
             json.dump(metadata, file)
 
     def test_len(self) -> None:
@@ -77,7 +84,6 @@ class TestDataset(unittest.TestCase):
         """Test retrieving an example from the first chunk."""
 
         dataset = LDataset("training")
-
         board, targets = dataset[0]
 
         self.assertEqual(board.item(), 10)
@@ -105,7 +111,6 @@ class TestDataset(unittest.TestCase):
         """Test batched retrieval handles a contiguous range in one chunk."""
 
         dataset = LDataset("training")
-
         examples = dataset.__getitems__([0, 1])
         labels = [targets["policy"].item() for _, targets in examples]
 
@@ -115,7 +120,6 @@ class TestDataset(unittest.TestCase):
         """Test batched retrieval normalizes negative indices."""
 
         dataset = LDataset("training")
-
         examples = dataset.__getitems__([-2, -1])
         labels = [targets["policy"].item() for _, targets in examples]
 
@@ -125,7 +129,6 @@ class TestDataset(unittest.TestCase):
         """Test batched retrieval loads chunks once and preserves index order."""
 
         dataset = LDataset("training")
-
         examples = dataset.__getitems__([6, 0, 3, -1])
         labels = [targets["policy"].item() for _, targets in examples]
 
