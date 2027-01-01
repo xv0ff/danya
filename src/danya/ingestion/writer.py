@@ -45,13 +45,11 @@ def write_games() -> None:
                     shard_count += 1
                     total_games += 1
 
-            shards.append(
-                {
-                    "file": shard_name,
-                    "start_index": shard_start,
-                    "game_count": shard_count,
-                }
-            )
+            shards.append({
+                "file": shard_name,
+                "start_index": shard_start,
+                "game_count": shard_count,
+            })
 
     PGNS_METADATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     with PGNS_METADATA_PATH.open("w", encoding="utf-8") as file:
