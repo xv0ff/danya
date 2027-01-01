@@ -193,7 +193,8 @@ class LTrainer:
             self.scaler = GradScaler("cuda", enabled=False)
 
         self.model.to(self.device)
-        self.model = torch.compile(self.model)
+        if self.device.type == "cuda":
+            self.model = torch.compile(self.model)
 
         self.optimizer = AdamW(
             self.model.parameters(),
