@@ -57,22 +57,15 @@ class TestDatasetBuilder(TestCase):
         with TemporaryDirectory() as directory:
             pgn_path = Path(directory) / "empty.pgn"
             pgn_path.write_text("", encoding="utf-8")
-            job = builder.LBuildJob(
-                shard_id=0,
-                pgn_path=pgn_path,
-                is_training_by_game=(),
-            )
+            job = builder.LBuildJob(0, pgn_path, ())
 
             with ProcessPoolExecutor(max_workers=1) as pool:
                 result = pool.submit(LDatasetBuilder._build_shard, job).result()
 
-        self.assertEqual(
-            result,
-            {
-                "training": {"total_examples": 0, "chunks": []},
-                "validation": {"total_examples": 0, "chunks": []},
-            },
-        )
+        self.assertEqual(result, {
+            "training": {"total_examples": 0, "chunks": []},
+            "validation": {"total_examples": 0, "chunks": []},
+        })
 
     @staticmethod
     def _read_games(pgn_text: str) -> list[chess.pgn.Game]:
@@ -90,19 +83,16 @@ class TestDatasetBuilder(TestCase):
         for index, game in enumerate(games):
             filename = f"games-{index:016d}.pgn"
             (pgns_path / filename).write_text(f"{game}\n\n", encoding="utf-8")
-            shards.append(
-                {
-                    "file": filename,
-                    "start_index": index,
-                    "game_count": 1,
-                }
-            )
+
+            shards.append({
+                "file": filename,
+                "start_index": index,
+                "game_count": 1,
+            })
 
         metadata_path = pgns_path / "raw-metadata.json"
-        metadata_path.write_text(
-            json.dumps({"total_games": len(games), "shards": shards}),
-            encoding="utf-8",
-        )
+        metadata_path.write_text(json.dumps({"total_games": len(games), "shards": shards}), "utf-8")
+
         return metadata_path, len(games)
 
     def test_build_splits_reproducibly_across_shards(self) -> None:
@@ -114,12 +104,12 @@ class TestDatasetBuilder(TestCase):
             tensors_metadata_path = tensors_path / "metadata.json"
 
             with (
-                patch.object(builder, "PGNS_PATH", pgns_path),
-                patch.object(builder, "PGNS_METADATA_PATH", raw_metadata_path),
-                patch.object(builder, "TENSORS_PATH", tensors_path),
-                patch.object(builder, "TENSORS_METADATA_PATH", tensors_metadata_path),
-                patch.object(builder, "MAX_CHUNK_SIZE", 4),
-                patch.object(builder, "NUM_WORKERS", 2),
+                patch.object(builder, "PATH_RAW_PGNS_DIR", pgns_path),
+                patch.object(builder, "PATH_RAW_PGNS_METADATA_FILE", raw_metadata_path),
+                patch.object(builder, "PATH_TENSORS_DIR", tensors_path),
+                patch.object(builder, "PATH_TENSORS_METADATA_FILE", tensors_metadata_path),
+                patch.object(builder, "DATASET_MAX_CHUNK_SIZE", 4),
+                patch.object(builder, "DATA_WORKER_COUNT", 2),
                 patch.object(builder, "ProcessPoolExecutor", _InlineProcessPool),
             ):
                 LDatasetBuilder.build(validation_ratio=0.5, seed=42)
@@ -146,20 +136,13 @@ class TestDatasetBuilder(TestCase):
                     with self.subTest(filename=filename, target=name):
                         torch.testing.assert_close(first_tensor, second_chunk[name])
 
-            metadata = json.loads(tensors_metadata_path.read_text(encoding="utf-8"))
-            split_example_counts = sorted(
-                (
-                    metadata["training"]["total_examples"],
-                    metadata["validation"]["total_examples"],
-                )
-            )
-            self.assertEqual(split_example_counts, [1, 2])
+            metadata = json.loads(tensors_metadata_path.read_text("utf-8"))
+            examples = sorted((metadata["training"]["total_examples"], metadata["validation"]["total_examples"]))
+            self.assertEqual(examples, [1, 2])
 
             with (
-                patch.object(dataset_module, "TENSORS_PATH", tensors_path),
-                patch.object(
-                    dataset_module, "TENSORS_METADATA_PATH", tensors_metadata_path
-                ),
+                patch.object(dataset_module, "PATH_TENSORS_DIR", tensors_path),
+                patch.object(dataset_module, "PATH_TENSORS_METADATA_FILE", tensors_metadata_path)
             ):
                 board, targets = LDataset("training")[0]
 
@@ -169,13 +152,10 @@ class TestDatasetBuilder(TestCase):
     def test_build_requires_two_games(self) -> None:
         with TemporaryDirectory() as directory:
             metadata_path = Path(directory) / "metadata.json"
-            metadata_path.write_text(
-                json.dumps({"total_games": 1, "shards": []}),
-                encoding="utf-8",
-            )
+            metadata_path.write_text(json.dumps({"total_games": 1, "shards": []}), "utf-8")
 
             with (
-                patch.object(builder, "PGNS_METADATA_PATH", metadata_path),
+                patch.object(builder, "PATH_RAW_PGNS_METADATA_FILE", metadata_path),
                 self.assertRaisesRegex(ValueError, "at least 2 games"),
             ):
                 LDatasetBuilder.build()

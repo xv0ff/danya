@@ -31,10 +31,10 @@ class TestDataset(unittest.TestCase):
         self.tensors_path = Path(self.temp_dir.name)
 
         self.patch_tensors_path = patch.object(
-            dataset_module, "TENSORS_PATH", self.tensors_path
+            dataset_module, "PATH_TENSORS_DIR", self.tensors_path
         )
         self.patch_metadata_path = patch.object(
-            dataset_module, "TENSORS_METADATA_PATH", self.tensors_path / "metadata.json"
+            dataset_module, "PATH_TENSORS_METADATA_FILE", self.tensors_path / "metadata.json"
         )
 
         self.patch_tensors_path.start()
@@ -64,13 +64,13 @@ class TestDataset(unittest.TestCase):
                 "value": torch.tensor([value % 3 - 1 for value in values], dtype=torch.int8),
                 "moved_piece": torch.zeros(len(values), dtype=torch.uint8),
             },
-            dataset_module.TENSORS_PATH / filename
+            dataset_module.PATH_TENSORS_DIR / filename
         )
 
     def _write_metadata(self, metadata: dict) -> None:
         """Write test dataset metadata."""
 
-        with dataset_module.TENSORS_METADATA_PATH.open("w", encoding="utf-8") as file:
+        with dataset_module.PATH_TENSORS_METADATA_FILE.open("w", encoding="utf-8") as file:
             json.dump(metadata, file)
 
     def test_len(self) -> None:

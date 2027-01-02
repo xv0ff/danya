@@ -5,10 +5,10 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from danya.config import CHESSCOM_BASE_URL
+from danya.config import CHESSCOM_API_BASE_URL
 from danya.ingestion.fetcher import LGameFetcher
 
-PROFILE_URL = urlsplit(CHESSCOM_BASE_URL).path
+PROFILE_URL = urlsplit(CHESSCOM_API_BASE_URL).path
 GAMES_URL = PROFILE_URL + "/games"
 
 MOCK_DATA_200 = {
@@ -16,7 +16,7 @@ MOCK_DATA_200 = {
         {"pgn": "standard-1", "rules": "chess"},
         {"pgn": "bughouse-1", "rules": "bughouse"},
         {"pgn": "standard-2", "rules": "chess"},
-        {"pgn": "chess960-1", "rules": "chess960"},
+        {"pgn": "chess960-1", "rules": "chess960"}
     ]
 }
 
@@ -78,10 +78,7 @@ class TestGameFetcher(TestCase):
     def test_fetch_games_empty(self) -> None:
         """Test fetching when the player has no games."""
 
-        handler = self._handler(
-            datetime(2026, 11, 1, tzinfo=UTC),
-            {"games": []},
-        )
+        handler = self._handler(datetime(2026, 11, 1, tzinfo=UTC), {"games": []})
         games = self._fetch(handler)
 
         self.assertEqual(games, [])
@@ -111,14 +108,11 @@ class TestGameFetcher(TestCase):
         games = self._fetch(handler, datetime(2026, 2, 1, tzinfo=UTC))
 
         self.assertEqual(len(games), 6)
-        self.assertEqual(
-            requests[1:],
-            [
-                f"{GAMES_URL}/2025/12",
-                f"{GAMES_URL}/2026/01",
-                f"{GAMES_URL}/2026/02",
-            ],
-        )
+        self.assertEqual(requests[1:], [
+            f"{GAMES_URL}/2025/12",
+            f"{GAMES_URL}/2026/01",
+            f"{GAMES_URL}/2026/02"
+        ])
 
     def test_fetch_games_profile_404(self) -> None:
         """Test behavior when the player profile does not exist."""
@@ -208,11 +202,8 @@ class TestGameFetcher(TestCase):
 
         self._fetch(handler)
 
-        self.assertEqual(
-            requests[1:],
-            [
-                f"{GAMES_URL}/2026/10",
-                f"{GAMES_URL}/2026/11",
-                f"{GAMES_URL}/2026/12",
-            ],
-        )
+        self.assertEqual(requests[1:], [
+            f"{GAMES_URL}/2026/10",
+            f"{GAMES_URL}/2026/11",
+            f"{GAMES_URL}/2026/12",
+        ])

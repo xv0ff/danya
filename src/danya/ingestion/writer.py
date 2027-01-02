@@ -2,9 +2,9 @@ import json
 from itertools import chain, islice
 
 from danya.config import (
-    GAMES_PER_SHARD,
-    PGNS_METADATA_PATH,
-    PGNS_PATH,
+    DATASET_GAMES_PER_SHARD,
+    PATH_RAW_PGNS_DIR,
+    PATH_RAW_PGNS_METADATA_FILE,
 )
 from danya.ingestion.fetcher import LGameFetcher
 
@@ -18,7 +18,7 @@ def write_games() -> None:
     train/validation split across shards.
     """
 
-    PGNS_PATH.mkdir(parents=True, exist_ok=True)
+    PATH_RAW_PGNS_DIR.mkdir(parents=True, exist_ok=True)
 
     total_games = 0
     shards: list[dict] = []
@@ -37,8 +37,8 @@ def write_games() -> None:
             shard_start = total_games
             shard_count = 0
 
-            with (PGNS_PATH / shard_name).open("w", encoding="utf-8") as file:
-                shard_games = chain((first_game,), islice(games, GAMES_PER_SHARD - 1))
+            with (PATH_RAW_PGNS_DIR / shard_name).open("w", encoding="utf-8") as file:
+                shard_games = chain((first_game,), islice(games, DATASET_GAMES_PER_SHARD - 1))
 
                 for game in shard_games:
                     file.write(f"{game}\n\n")
@@ -51,6 +51,6 @@ def write_games() -> None:
                 "game_count": shard_count,
             })
 
-    PGNS_METADATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with PGNS_METADATA_PATH.open("w", encoding="utf-8") as file:
+    PATH_RAW_PGNS_METADATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with PATH_RAW_PGNS_METADATA_FILE.open("w", encoding="utf-8") as file:
         json.dump({"total_games": total_games, "shards": shards}, file)

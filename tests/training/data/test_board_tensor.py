@@ -46,7 +46,7 @@ class TestBoardTensor(unittest.TestCase):
             np.testing.assert_array_equal(
                 tensor.last_board,
                 self._reference_planes(board),
-                f"Piece planes differ after {uci}.",
+                f"Piece planes differ after {uci}."
             )
 
     def test_incremental_updates_handle_special_moves(self) -> None:
@@ -90,12 +90,12 @@ class TestBoardTensor(unittest.TestCase):
         tensor.export(board, second_sample)
         np.testing.assert_array_equal(
             second_sample[:12],
-            self._orient_planes(self._reference_planes(board), board.turn),
+            self._orient_planes(self._reference_planes(board), board.turn)
         )
         self.assertEqual(np.count_nonzero(second_sample[12:48]), 0)
         np.testing.assert_array_equal(
             second_sample[48:60],
-            self._orient_planes(first_position, board.turn),
+            self._orient_planes(first_position, board.turn)
         )
 
     def test_export_rotates_black_position_and_en_passant_square(self) -> None:
@@ -110,10 +110,7 @@ class TestBoardTensor(unittest.TestCase):
         tensor.export(board, sample)
         targets = LBoardAnalyzer(board).export(chess.Move.from_uci("e7e5"), 0)
 
-        np.testing.assert_array_equal(
-            sample[:12],
-            self._reference_planes(board)[:, ::-1, ::-1],
-        )
+        np.testing.assert_array_equal(sample[:12], self._reference_planes(board)[:, ::-1, ::-1])
         from_row, from_file = divmod(targets["from_square"], 8)
         self.assertEqual(sample[6, from_row, from_file], 1)
         self.assertEqual(sample[66, 2, 3], 1)
@@ -137,7 +134,7 @@ class TestBoardTensor(unittest.TestCase):
 
             np.testing.assert_array_equal(
                 sample[:12],
-                self._orient_planes(samples[-1], sample_turn),
+                self._orient_planes(samples[-1], sample_turn)
             )
 
             move = chess.Move.from_uci(uci)
@@ -148,8 +145,10 @@ class TestBoardTensor(unittest.TestCase):
             sample[:12],
             self._orient_planes(samples[-1], sample_turn),
         )
+
         for index, expected_position in enumerate(samples[-5:-1]):
             plane_start = 12 + index * 12
+
             np.testing.assert_array_equal(
                 sample[plane_start : plane_start + 12],
                 self._orient_planes(expected_position, sample_turn),

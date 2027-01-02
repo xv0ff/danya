@@ -5,7 +5,7 @@ from torch import nn
 from torch.amp import GradScaler
 from torch.optim import Optimizer
 
-from danya.config import CHECKPOINTS_PATH
+from danya.config import PATH_CHECKPOINTS_DIR
 
 
 @dataclass
@@ -39,7 +39,7 @@ class LCheckpoint:
             "grad_scaler_state_dict": scaler.state_dict() if scaler is not None else None,
         }
 
-        checkpoint_path = CHECKPOINTS_PATH / f"{name}.pt"
+        checkpoint_path = PATH_CHECKPOINTS_DIR / f"{name}.pt"
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
         torch.save(checkpoint, checkpoint_path)
@@ -55,7 +55,7 @@ class LCheckpoint:
         """Restore the model, optimizer, and training state from a checkpoint."""
 
         checkpoint = torch.load(
-            CHECKPOINTS_PATH / f"{name}.pt",
+            PATH_CHECKPOINTS_DIR / f"{name}.pt",
             map_location=device,
             weights_only=True,
         )

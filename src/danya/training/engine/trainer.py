@@ -9,19 +9,19 @@ from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
 
 from danya.config import (
-    ACCURACY_PERCENT_SCALE,
-    AUXILIARY_LOSS_WEIGHT,
-    BEST_CHECKPOINT_NAME,
-    LATEST_CHECKPOINT_NAME,
-    LEARNING_RATE,
-    LOGGING_INTERVAL,
+    CHECKPOINT_BEST_NAME,
+    CHECKPOINT_LATEST_NAME,
+    LOSS_AUXILIARY_WEIGHT,
+    LOSS_VALUE_WEIGHT,
+    METRICS_ACCURACY_PERCENT_SCALE,
+    OPTIMIZER_LEARNING_RATE,
+    OPTIMIZER_WEIGHT_DECAY,
     SCHEDULER_FACTOR,
     SCHEDULER_MIN_LEARNING_RATE,
     SCHEDULER_MODE,
     SCHEDULER_PATIENCE,
     SCHEDULER_THRESHOLD,
-    VALUE_LOSS_WEIGHT,
-    WEIGHT_DECAY,
+    TRAINING_LOGGING_INTERVAL_BATCHES,
 )
 from danya.training.engine.checkpoint import LCheckpoint, LTrainingState
 
@@ -144,8 +144,8 @@ class LEpochMetrics:
                 name: (loss / accumulator.total_examples).item()
                 for name, loss in accumulator.total_losses.items()
             },
-            ACCURACY_PERCENT_SCALE * accumulator.top1_correct.item() / accumulator.total_examples,
-            ACCURACY_PERCENT_SCALE * accumulator.top3_correct.item() / accumulator.total_examples
+            METRICS_ACCURACY_PERCENT_SCALE * accumulator.top1_correct.item() / accumulator.total_examples,
+            METRICS_ACCURACY_PERCENT_SCALE * accumulator.top3_correct.item() / accumulator.total_examples
         )
 
 
@@ -198,8 +198,8 @@ class LTrainer:
 
         self.optimizer = AdamW(
             self.model.parameters(),
-            lr=LEARNING_RATE,
-            weight_decay=WEIGHT_DECAY
+            lr=OPTIMIZER_LEARNING_RATE,
+            weight_decay=OPTIMIZER_WEIGHT_DECAY
         )
 
         self.scheduler = ReduceLROnPlateau(
@@ -273,8 +273,8 @@ class LTrainer:
 
             loss = (
                 losses["policy"]
-                + VALUE_LOSS_WEIGHT * losses["value"]
-                + AUXILIARY_LOSS_WEIGHT * auxiliary_loss
+                + LOSS_VALUE_WEIGHT * losses["value"]
+                + LOSS_AUXILIARY_WEIGHT * auxiliary_loss
             )
 
         return loss, losses, outputs
@@ -325,7 +325,7 @@ class LTrainer:
                 state.best_validation_policy_loss = validation_metrics.losses["policy"]
 
                 LCheckpoint.save(
-                    BEST_CHECKPOINT_NAME,
+                    CHECKPOINT_BEST_NAME,
                     self.model,
                     self.optimizer,
                     state,
@@ -338,7 +338,7 @@ class LTrainer:
                 )
 
             LCheckpoint.save(
-                LATEST_CHECKPOINT_NAME,
+                CHECKPOINT_LATEST_NAME,
                 self.model,
                 self.optimizer,
                 state,
@@ -382,7 +382,7 @@ class LTrainer:
                 targets["policy"].size(0),
             ))
 
-            if batch_index % LOGGING_INTERVAL == 0:
+            if batch_index % TRAINING_LOGGING_INTERVAL_BATCHES == 0:
                 logger.info(
                     "Training batch %d/%d (%d examples)",
                     batch_index,
@@ -422,7 +422,7 @@ class LTrainer:
                     targets["policy"].size(0),
                 ))
 
-                if batch_index % LOGGING_INTERVAL == 0:
+                if batch_index % TRAINING_LOGGING_INTERVAL_BATCHES == 0:
                     logger.info(
                         "Validation batch %d/%d (%d examples)",
                         batch_index,

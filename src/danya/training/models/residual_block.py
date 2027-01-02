@@ -1,7 +1,7 @@
 import torch
 from torch import nn
 
-from danya.config import MODEL_CONV_KERNEL_SIZE, SE_REDUCTION
+from danya.config import CNN_CONV_KERNEL_SIZE, CNN_SE_REDUCTION_RATIO
 from danya.training.models.se_block import SEBlock
 
 
@@ -13,16 +13,16 @@ class ResidualBlock(nn.Module):
 
         super().__init__()
         
-        padding = MODEL_CONV_KERNEL_SIZE // 2
+        padding = CNN_CONV_KERNEL_SIZE // 2
 
         # Learns spatial features through two convolutions while preserving the input dimensions.
-        self.conv1 = nn.Conv2d(channels, channels, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False)
+        self.conv1 = nn.Conv2d(channels, channels, CNN_CONV_KERNEL_SIZE, padding=padding, bias=False)
         self.bn1 = nn.BatchNorm2d(channels)
-        self.conv2 = nn.Conv2d(channels, channels, MODEL_CONV_KERNEL_SIZE, padding=padding, bias=False)
+        self.conv2 = nn.Conv2d(channels, channels, CNN_CONV_KERNEL_SIZE, padding=padding, bias=False)
         self.bn2 = nn.BatchNorm2d(channels)
 
         # Recalibrates channel-wise feature responses using squeeze-and-excitation.
-        self.se = SEBlock(channels, SE_REDUCTION)
+        self.se = SEBlock(channels, CNN_SE_REDUCTION_RATIO)
 
         self.relu = nn.ReLU(True)
 

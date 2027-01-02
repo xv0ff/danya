@@ -7,6 +7,22 @@ import numpy as np
 from danya.training.data.board_analyzer import LBoardAnalyzer
 from danya.training.data.move_encoder import MoveEncoder
 
+EXPECTED_TARGET_NAMES = {
+    "policy",
+    "value",
+    "moved_piece",
+    "captured_piece",
+    "gives_check",
+    "from_square",
+    "to_square",
+    "legal_moves",
+    "attacked_squares",
+    "defended_squares",
+    "is_pinned",
+    "is_passed_pawn",
+    "material_balance",
+}
+
 
 class TestBoardAnalyzer(unittest.TestCase):
     def test_export_returns_targets_and_complete_legal_move_mask(self) -> None:
@@ -21,25 +37,7 @@ class TestBoardAnalyzer(unittest.TestCase):
         ) as encode_move:
             targets = LBoardAnalyzer(board).export(move, 0.5)
 
-        self.assertEqual(
-            set(targets),
-            {
-                "policy",
-                "value",
-                "moved_piece",
-                "captured_piece",
-                "gives_check",
-                "from_square",
-                "to_square",
-                "legal_moves",
-                "attacked_squares",
-                "defended_squares",
-                "is_pinned",
-                "is_passed_pawn",
-                "material_balance",
-            }
-        )
-
+        self.assertEqual(set(targets), EXPECTED_TARGET_NAMES)
         self.assertEqual(targets["policy"], MoveEncoder.encode(move, board))
         self.assertEqual(targets["value"], 0.5)
         self.assertEqual(targets["moved_piece"], chess.PAWN - 1)

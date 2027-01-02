@@ -20,7 +20,7 @@ class TestCheckpoint(TestCase):
         self.checkpoints_path = Path(self.temp_dir.name)
 
         self.path_patcher = patch(
-            "danya.training.engine.checkpoint.CHECKPOINTS_PATH",
+            "danya.training.engine.checkpoint.PATH_CHECKPOINTS_DIR",
             self.checkpoints_path,
         )
         self.path_patcher.start()

@@ -5,7 +5,7 @@ import torch
 from torch.utils.data import Sampler, TensorDataset
 
 from danya.training.engine.batch_sampler import LBatchSampler
-from danya.training.engine.loader import BATCH_SIZE, LDataLoader
+from danya.training.engine.loader import DATALOADER_BATCH_SIZE, LDataLoader
 
 
 class TestLDataLoader(TestCase):
@@ -112,8 +112,8 @@ class TestLDataLoader(TestCase):
         ):
             training_loader, validation_loader = LDataLoader.create(num_workers=0)
 
-        self.assertEqual(training_loader.batch_sampler._batch_size, BATCH_SIZE)
-        self.assertEqual(validation_loader.batch_sampler._batch_size, BATCH_SIZE)
+        self.assertEqual(training_loader.batch_sampler._batch_size, DATALOADER_BATCH_SIZE)
+        self.assertEqual(validation_loader.batch_sampler._batch_size, DATALOADER_BATCH_SIZE)
 
     def test_batch_shapes(self) -> None:
         """Verify that batches contain tensors with the expected shapes."""

@@ -10,17 +10,17 @@ import torch
 from numpy.random import default_rng
 
 from danya.config import (
-    DATASET_SEED,
-    MAX_CHUNK_SIZE,
-    NUM_WORKERS,
-    PGNS_PATH,
-    TENSORS_METADATA_PATH,
-    TENSORS_PATH,
-    TRAINING_SPLIT,
-    VALIDATION_RATIO,
-    VALIDATION_SPLIT,
+    DATA_WORKER_COUNT,
+    DATASET_MAX_CHUNK_SIZE,
+    DATASET_SPLIT_SEED,
+    DATASET_TRAINING_SPLIT,
+    DATASET_VALIDATION_RATIO,
+    DATASET_VALIDATION_SPLIT,
+    PATH_RAW_PGNS_DIR,
+    PATH_TENSORS_DIR,
+    PATH_TENSORS_METADATA_FILE,
 )
-from danya.ingestion.writer import PGNS_METADATA_PATH
+from danya.ingestion.writer import PATH_RAW_PGNS_METADATA_FILE
 from danya.training.data.board_analyzer import LBoardAnalyzer, LTrainingTargets
 from danya.training.data.board_tensor import LBoardTensor
 
@@ -76,7 +76,7 @@ class LDatasetBuilder:
 
     @classmethod
     def build(
-        cls, validation_ratio: float = VALIDATION_RATIO, seed: int = DATASET_SEED
+        cls, validation_ratio: float = DATASET_VALIDATION_RATIO, seed: int = DATASET_SPLIT_SEED
     ) -> None:
         """
         Build training and validation datasets from the PGN shard manifest.
@@ -89,7 +89,7 @@ class LDatasetBuilder:
         if not 0 < validation_ratio < 1:
             raise ValueError("Validation ratio must be between 0 and 1 exclusive.")
 
-        with PGNS_METADATA_PATH.open("r", encoding="utf-8") as pgn_metadata_file:
+        with PATH_RAW_PGNS_METADATA_FILE.open("r", encoding="utf-8") as pgn_metadata_file:
             pgn_metadata = json.load(pgn_metadata_file)
 
         if pgn_metadata["total_games"] < 2:
@@ -105,7 +105,7 @@ class LDatasetBuilder:
         for shard_id, shard in enumerate(pgn_metadata["shards"]):
             start = shard["start_index"]
             count = shard["game_count"]
-            shard_path = PGNS_PATH / shard["file"]
+            shard_path = PATH_RAW_PGNS_DIR / shard["file"]
 
             jobs.append(
                 LBuildJob(
@@ -118,8 +118,8 @@ class LDatasetBuilder:
                 )
             )
 
-        TENSORS_PATH.mkdir(parents=True, exist_ok=True)
-        with ProcessPoolExecutor(max_workers=NUM_WORKERS) as pool:
+        PATH_TENSORS_DIR.mkdir(parents=True, exist_ok=True)
+        with ProcessPoolExecutor(max_workers=DATA_WORKER_COUNT) as pool:
             results = list(pool.map(cls._build_shard, jobs))
 
         cls._write_shard_metadata(results)
@@ -136,8 +136,8 @@ class LDatasetBuilder:
             Training and validation chunk metadata produced from the shard.
         """
 
-        training_builder = cls(TRAINING_SPLIT, str(job.shard_id))
-        validation_builder = cls(VALIDATION_SPLIT, str(job.shard_id))
+        training_builder = cls(DATASET_TRAINING_SPLIT, str(job.shard_id))
+        validation_builder = cls(DATASET_VALIDATION_SPLIT, str(job.shard_id))
 
         with job.pgn_path.open("r", encoding="utf-8") as pgn_file:
             for is_training in job.is_training_by_game:
@@ -153,8 +153,8 @@ class LDatasetBuilder:
         validation_builder._flush_chunk()
 
         return {
-            TRAINING_SPLIT: training_builder._metadata,
-            VALIDATION_SPLIT: validation_builder._metadata,
+            DATASET_TRAINING_SPLIT: training_builder._metadata,
+            DATASET_VALIDATION_SPLIT: validation_builder._metadata,
         }
 
     @staticmethod
@@ -168,8 +168,8 @@ class LDatasetBuilder:
         """
 
         combined = {
-            TRAINING_SPLIT: {"total_examples": 0, "chunks": []},
-            VALIDATION_SPLIT: {"total_examples": 0, "chunks": []},
+            DATASET_TRAINING_SPLIT: {"total_examples": 0, "chunks": []},
+            DATASET_VALIDATION_SPLIT: {"total_examples": 0, "chunks": []},
         }
 
         for result in shard_results:
@@ -177,8 +177,8 @@ class LDatasetBuilder:
                 combined[dataset_name]["total_examples"] += metadata["total_examples"]
                 combined[dataset_name]["chunks"].extend(metadata["chunks"])
 
-        TENSORS_PATH.mkdir(parents=True, exist_ok=True)
-        with TENSORS_METADATA_PATH.open("w", encoding="utf-8") as file:
+        PATH_TENSORS_DIR.mkdir(parents=True, exist_ok=True)
+        with PATH_TENSORS_METADATA_FILE.open("w", encoding="utf-8") as file:
             json.dump(combined, file)
 
     def _write_game(self, game: chess.pgn.Game) -> None:
@@ -222,7 +222,7 @@ class LDatasetBuilder:
                 self._write_buffers(board, targets)
                 self._count += 1
 
-                if self._count == MAX_CHUNK_SIZE:
+                if self._count == DATASET_MAX_CHUNK_SIZE:
                     self._flush_chunk()
 
             self._current_board.advance(board, move)
@@ -237,7 +237,7 @@ class LDatasetBuilder:
         assert self._buffers is not None
 
         filename = f"{self._chunk_file_prefix}-{self._batch:016d}.pt"
-        filepath = TENSORS_PATH / filename
+        filepath = PATH_TENSORS_DIR / filename
 
         chunk: LTrainingChunk = {
             key: torch.from_numpy(array[: self._count])
@@ -271,6 +271,6 @@ class LDatasetBuilder:
 
         if self._buffers is None:
             self._buffers = {
-                key: np.empty((MAX_CHUNK_SIZE, *shape), dtype)
+                key: np.empty((DATASET_MAX_CHUNK_SIZE, *shape), dtype)
                 for key, (shape, dtype) in BUFFER_SPECS.items()
             }

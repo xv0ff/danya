@@ -2,11 +2,11 @@ import torch
 from torch import nn
 
 from danya.config import (
-    AUXILIARY_BINARY_CLASSES,
-    AUXILIARY_CAPTURED_PIECE_CLASSES,
-    AUXILIARY_MOVED_PIECE_CLASSES,
-    MODEL_CHANNELS,
-    MODEL_POINTWISE_KERNEL_SIZE,
+    AUXILIARY_BINARY_CLASS_COUNT,
+    AUXILIARY_CAPTURED_PIECE_CLASS_COUNT,
+    AUXILIARY_MOVED_PIECE_CLASS_COUNT,
+    CNN_CHANNEL_COUNT,
+    CNN_POINTWISE_KERNEL_SIZE,
 )
 
 
@@ -17,29 +17,29 @@ class AuxiliaryHead(nn.Module):
         super().__init__()
 
         self.shared = nn.Sequential(
-            nn.Conv2d(channels, MODEL_CHANNELS, MODEL_POINTWISE_KERNEL_SIZE, bias=False),
-            nn.BatchNorm2d(MODEL_CHANNELS),
-            nn.ReLU(inplace=True)
+            nn.Conv2d(channels, CNN_CHANNEL_COUNT, CNN_POINTWISE_KERNEL_SIZE, bias=False),
+            nn.BatchNorm2d(CNN_CHANNEL_COUNT),
+            nn.ReLU(True)
         )
 
-        self.pool = nn.AdaptiveAvgPool2d(MODEL_POINTWISE_KERNEL_SIZE)
+        self.pool = nn.AdaptiveAvgPool2d(CNN_POINTWISE_KERNEL_SIZE)
 
         # Move characteristics
-        self.moved_piece = nn.Linear(MODEL_CHANNELS, AUXILIARY_MOVED_PIECE_CLASSES)
-        self.captured_piece = nn.Linear(MODEL_CHANNELS, AUXILIARY_CAPTURED_PIECE_CLASSES)
-        self.gives_check = nn.Linear(MODEL_CHANNELS, 1)
-        self.from_square = nn.Conv2d(MODEL_CHANNELS, 1, MODEL_POINTWISE_KERNEL_SIZE)
-        self.to_square = nn.Conv2d(MODEL_CHANNELS, 1, MODEL_POINTWISE_KERNEL_SIZE)
-        self.legal_moves = nn.Conv2d(MODEL_CHANNELS, 73, MODEL_POINTWISE_KERNEL_SIZE)
+        self.moved_piece = nn.Linear(CNN_CHANNEL_COUNT, AUXILIARY_MOVED_PIECE_CLASS_COUNT)
+        self.captured_piece = nn.Linear(CNN_CHANNEL_COUNT, AUXILIARY_CAPTURED_PIECE_CLASS_COUNT)
+        self.gives_check = nn.Linear(CNN_CHANNEL_COUNT, 1)
+        self.from_square = nn.Conv2d(CNN_CHANNEL_COUNT, 1, CNN_POINTWISE_KERNEL_SIZE)
+        self.to_square = nn.Conv2d(CNN_CHANNEL_COUNT, 1, CNN_POINTWISE_KERNEL_SIZE)
+        self.legal_moves = nn.Conv2d(CNN_CHANNEL_COUNT, 73, CNN_POINTWISE_KERNEL_SIZE)
 
         # Board understanding
-        self.attacked_squares = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
-        self.defended_squares = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
-        self.is_pinned = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
-        self.is_passed_pawn = nn.Conv2d(MODEL_CHANNELS, AUXILIARY_BINARY_CLASSES, MODEL_POINTWISE_KERNEL_SIZE)
+        self.attacked_squares = nn.Conv2d(CNN_CHANNEL_COUNT, AUXILIARY_BINARY_CLASS_COUNT, CNN_POINTWISE_KERNEL_SIZE)
+        self.defended_squares = nn.Conv2d(CNN_CHANNEL_COUNT, AUXILIARY_BINARY_CLASS_COUNT, CNN_POINTWISE_KERNEL_SIZE)
+        self.is_pinned = nn.Conv2d(CNN_CHANNEL_COUNT, AUXILIARY_BINARY_CLASS_COUNT, CNN_POINTWISE_KERNEL_SIZE)
+        self.is_passed_pawn = nn.Conv2d(CNN_CHANNEL_COUNT, AUXILIARY_BINARY_CLASS_COUNT, CNN_POINTWISE_KERNEL_SIZE)
 
         # Positional understanding
-        self.material_balance = nn.Linear(MODEL_CHANNELS, 1)
+        self.material_balance = nn.Linear(CNN_CHANNEL_COUNT, 1)
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
         x = self.shared(x)

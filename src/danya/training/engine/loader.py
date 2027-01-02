@@ -2,11 +2,11 @@ import torch
 from torch.utils.data import DataLoader
 
 from danya.config import (
-    BATCH_SIZE,
-    NUM_WORKERS,
-    PREFETCH_FACTOR,
-    TRAINING_SPLIT,
-    VALIDATION_SPLIT,
+    DATA_WORKER_COUNT,
+    DATALOADER_BATCH_SIZE,
+    DATALOADER_PREFETCH_FACTOR,
+    DATASET_TRAINING_SPLIT,
+    DATASET_VALIDATION_SPLIT,
 )
 from danya.training.data.dataset import LDataset
 from danya.training.engine.batch_sampler import LBatchSampler
@@ -17,9 +17,9 @@ class LDataLoader(DataLoader):
 
     @staticmethod
     def create(
-        batch_size: int = BATCH_SIZE,
-        num_workers: int = NUM_WORKERS,
-        prefetch_factor: int = PREFETCH_FACTOR
+        batch_size: int = DATALOADER_BATCH_SIZE,
+        num_workers: int = DATA_WORKER_COUNT,
+        prefetch_factor: int = DATALOADER_PREFETCH_FACTOR
     ) -> tuple[LDataLoader, LDataLoader]:
         """
         Create DataLoaders for the training and validation datasets.
@@ -34,8 +34,8 @@ class LDataLoader(DataLoader):
         """
 
         pin_memory = torch.cuda.is_available()
-        training_dataset = LDataset(TRAINING_SPLIT)
-        validation_dataset = LDataset(VALIDATION_SPLIT)
+        training_dataset = LDataset(DATASET_TRAINING_SPLIT)
+        validation_dataset = LDataset(DATASET_VALIDATION_SPLIT)
 
         training_sampler = LBatchSampler(training_dataset, batch_size, True)
         validation_sampler = LBatchSampler(validation_dataset, batch_size, False)
